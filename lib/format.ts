@@ -116,11 +116,30 @@ export const statusTone: Record<
   PayoutStatus,
   { text: string; bg: string; border: string }
 > = {
-  APPROVED: { text: "text-safe", bg: "bg-safe/10", border: "border-safe/30" },
-  SETTLED: { text: "text-safe", bg: "bg-safe/10", border: "border-safe/30" },
+  DRAFT: { text: "text-mist", bg: "bg-ink-800/60", border: "border-line" },
+  ANALYZING: { text: "text-info", bg: "bg-info/10", border: "border-info/30" },
+  APPROVED_AUTO: { text: "text-safe", bg: "bg-safe/10", border: "border-safe/30" },
+  PAID: { text: "text-safe", bg: "bg-safe/10", border: "border-safe/30" },
   FROZEN: { text: "text-warn", bg: "bg-warn/10", border: "border-warn/30" },
+  APPROVED_BY_GUARDIAN: {
+    text: "text-brand-300",
+    bg: "bg-brand-500/10",
+    border: "border-brand-500/30",
+  },
   REJECTED: { text: "text-danger", bg: "bg-danger/10", border: "border-danger/30" },
+  CANCELLED: { text: "text-mist", bg: "bg-ink-800/60", border: "border-line" },
+  EXPIRED: { text: "text-mist", bg: "bg-ink-800/60", border: "border-line" },
 };
+
+/** Trạng thái nào đang cần con người xử lý (đồng duyệt). */
+export function isFrozenStatus(status: PayoutStatus) {
+  return status === "FROZEN" || status === "APPROVED_BY_GUARDIAN";
+}
+
+/** Trạng thái nào coi như tiền đã/vẫn an toàn trong quỹ (đã giải ngân). */
+export function isReleasedStatus(status: PayoutStatus) {
+  return status === "PAID" || status === "APPROVED_AUTO";
+}
 
 export const txnTone: Record<TxnKind, { text: string; sign: string }> = {
   contribution: { text: "text-safe", sign: "+" },
@@ -133,7 +152,7 @@ export const txnTone: Record<TxnKind, { text: string; sign: string }> = {
 /** Risk level of a payout, falling back to its status for seeded demo rows. */
 export function payoutLevel(p: PayoutRequest): RiskLevel {
   if (p.analysis) return p.analysis.level;
-  if (p.status === "SETTLED" || p.status === "APPROVED") return "safe";
+  if (isReleasedStatus(p.status) || p.status === "APPROVED_BY_GUARDIAN") return "safe";
   if (p.status === "REJECTED") return "danger";
   return "suspicious";
 }

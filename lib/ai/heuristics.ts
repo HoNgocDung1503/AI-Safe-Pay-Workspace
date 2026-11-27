@@ -2,21 +2,37 @@ import type {
   AnalyzeReceiptInput,
   AppState,
   BudgetPlan,
+  Confidence,
+  DeviceSignal,
   EvaluatePayoutInput,
   Lang,
+  PayoutRequest,
   ReceiptResult,
+  RedFlag,
   RiskAnalysis,
   RiskCheck,
   RiskLevel,
+  RiskRule,
+  ScamType,
+  Tactic,
 } from "@/lib/types";
+import { RISK_THRESHOLDS } from "@/lib/types";
 import { SAMPLE_RECEIPTS } from "@/lib/data/seed";
 import { clamp } from "@/lib/utils";
 
 /* ============================================================
-   Deterministic rule-based engine (mock fallback).
-   Runs when no GEMINI_API_KEY is configured, so the live demo
-   is always fully functional.
+   Bộ máy luật xác định (mock fallback) — chạy khi không có
+   GEMINI_API_KEY, hoặc khi model lỗi/quá hạn để hạ về mức Vàng.
+
+   Kiến trúc 3 lớp theo đặc tả Finance Guard:
+     Lớp 0 — tín hiệu thiết bị (D1 ghi/chia sẻ màn hình, D2 đang gọi)
+     Lớp 1 — luật R1…R8 (rule_score)
+     Lớp 2 — AI ngữ cảnh (context_score) — ở đây mô phỏng bằng từ khoá
+     Lớp 3 — công thức: min(100, max(rule, context) + (10 nếu cả hai ≥30))
    ============================================================ */
+
+export const HEURISTIC_MODEL = "rules+r8";
+export const PROMPT_VERSION = "guard-v2";
 
 /** strip Vietnamese diacritics + lowercase for robust keyword matching */
 export function norm(s: string) {
@@ -30,6 +46,8 @@ export function norm(s: string) {
 interface ScamGroup {
   key: string;
   weight: number;
+  scamType: ScamType;
+  tactics: Tactic[];
   vi: string;
   en: string;
   kws: string[];
@@ -39,6 +57,8 @@ const SCAM_GROUPS: ScamGroup[] = [
   {
     key: "authority",
     weight: 26,
+    scamType: "IMPERSONATE_AUTHORITY",
+    tactics: ["AUTHORITY", "THREAT"],
     vi: "Giả danh cơ quan chức năng (công an / thuế / điện lực / ngân hàng)",
     en: "Impersonates an authority (police / tax / utility / bank)",
     kws: [
@@ -50,16 +70,20 @@ const SCAM_GROUPS: ScamGroup[] = [
   {
     key: "threat",
     weight: 20,
+    scamType: "IMPERSONATE_AUTHORITY",
+    tactics: ["THREAT"],
     vi: "Đe doạ / gây áp lực (phong toả tài khoản, khởi tố, cắt điện, phạt)",
     en: "Threats & pressure (account freeze, prosecution, power cut, fines)",
     kws: [
       "phong toa", "khoi to", "bat giu", "cat dien", "khoa tai khoan",
-      "phat", "rua tien", "vi pham", "truy to", "mất số dư", "mat so du",
+      "phat", "rua tien", "vi pham", "truy to", "mat so du",
     ],
   },
   {
     key: "urgency",
     weight: 18,
+    scamType: "OTHER",
+    tactics: ["URGENCY"],
     vi: "Tạo cảm giác khẩn cấp, ép chuyển tiền ngay",
     en: "Manufactured urgency, forcing an immediate transfer",
     kws: [
@@ -70,6 +94,8 @@ const SCAM_GROUPS: ScamGroup[] = [
   {
     key: "secrecy",
     weight: 16,
+    scamType: "OTHER",
+    tactics: ["SECRECY"],
     vi: "Yêu cầu giữ bí mật, không cho người thân biết",
     en: "Demands secrecy, tells you not to inform family",
     kws: [
@@ -80,6 +106,8 @@ const SCAM_GROUPS: ScamGroup[] = [
   {
     key: "investment",
     weight: 24,
+    scamType: "INVESTMENT",
+    tactics: ["REWARD"],
     vi: "Hứa hẹn đầu tư sinh lời cao, lợi nhuận \"chắc chắn\"",
     en: "Promises high-return \"guaranteed\" investment",
     kws: [
@@ -90,6 +118,8 @@ const SCAM_GROUPS: ScamGroup[] = [
   {
     key: "job_task",
     weight: 20,
+    scamType: "TASK_JOB",
+    tactics: ["REWARD", "URGENCY"],
     vi: "Chiêu trò \"cộng tác viên làm nhiệm vụ\" / chốt đơn ảo",
     en: "\"Task-based job\" / fake order scam",
     kws: [
@@ -100,6 +130,8 @@ const SCAM_GROUPS: ScamGroup[] = [
   {
     key: "reward",
     weight: 14,
+    scamType: "PRIZE",
+    tactics: ["REWARD"],
     vi: "Bẫy trúng thưởng / hoàn tiền / quà tặng bất ngờ",
     en: "Prize / refund / unexpected-gift bait",
     kws: [
@@ -130,6 +162,8 @@ interface Triggered {
   key: string;
   vi: string;
   en: string;
+  scamType: ScamType;
+  tactics: Tactic[];
   weight: number;
   hits: string[];
 }
@@ -144,6 +178,8 @@ function scanGroups(hay: string): Triggered[] {
         key: g.key,
         vi: g.vi,
         en: g.en,
+        scamType: g.scamType,
+        tactics: g.tactics,
         weight: g.weight,
         hits: hits.slice(0, 4),
       });
@@ -152,27 +188,49 @@ function scanGroups(hay: string): Triggered[] {
   return out;
 }
 
-function scanUrls(urls: string[], lang: Lang) {
-  const flags: string[] = [];
+/** Trích câu chứa từ khoá để làm câu trích (quote) khớp bằng chứng gốc. */
+function quoteAround(hay: string, needle: string): string {
+  const n = norm(hay);
+  const idx = n.indexOf(norm(needle));
+  if (idx < 0) return needle;
+  const start = Math.max(0, hay.lastIndexOf("\n", idx) + 1);
+  const endIdx = hay.indexOf("\n", idx);
+  const end = endIdx < 0 ? hay.length : endIdx;
+  return hay.slice(start, end).trim().slice(0, 160);
+}
+
+interface UrlScan {
+  weight: number;
+  flags: RedFlag[];
+}
+
+function scanUrls(urls: string[], lang: Lang): UrlScan {
+  const flags: RedFlag[] = [];
   let weight = 0;
   for (const url of urls) {
     const host = url.replace(/^https?:\/\//i, "").split("/")[0] ?? "";
     const h = norm(host);
     if (SUSPICIOUS_TLDS.some((t) => h.endsWith(t.slice(1)))) {
       weight += 18;
-      flags.push(
-        lang === "vi"
-          ? `Tên miền đuôi lạ, thường dùng cho lừa đảo: ${host}`
-          : `Suspicious top-level domain often used in scams: ${host}`,
-      );
+      flags.push({
+        code: "URL_TLD",
+        quote: url,
+        why:
+          lang === "vi"
+            ? `Tên miền đuôi lạ, thường dùng cho lừa đảo: ${host}`
+            : `Suspicious top-level domain often used in scams: ${host}`,
+      });
     }
     if (SHORTENERS.some((s) => h.includes(s))) {
       weight += 12;
-      flags.push(
-        lang === "vi"
-          ? `Link rút gọn che giấu đích thật: ${host}`
-          : `Shortened link hides its real destination: ${host}`,
-      );
+      flags.push({
+        code: "URL_SHORTENER",
+        quote: url,
+        why:
+          lang === "vi"
+            ? `Link rút gọn che giấu đích thật: ${host}`
+            : `Shortened link hides its real destination: ${host}`,
+      });
     }
     const brand = BRANDS.find((b) => h.replace(/[^a-z0-9]/g, "").includes(b.replace(/\s/g, "")));
     if (brand) {
@@ -180,35 +238,200 @@ function scanUrls(urls: string[], lang: Lang) {
       const looksOfficial = h.includes(legitDomain) || h.endsWith(brand.replace(/\s/g, "") + ".com");
       if (!looksOfficial) {
         weight += 22;
-        flags.push(
-          lang === "vi"
-            ? `Mạo danh thương hiệu "${brand}" bằng tên miền không chính thức: ${host}`
-            : `Impersonates "${brand}" with a non-official domain: ${host}`,
-        );
+        flags.push({
+          code: "URL_BRAND",
+          quote: url,
+          why:
+            lang === "vi"
+              ? `Mạo danh thương hiệu "${brand}" bằng tên miền không chính thức: ${host}`
+              : `Impersonates "${brand}" with a non-official domain: ${host}`,
+        });
       }
     }
     if (/\b(?:\d{1,3}\.){3}\d{1,3}\b/.test(host)) {
       weight += 16;
-      flags.push(
-        lang === "vi"
-          ? `Địa chỉ IP thay vì tên miền chính thức: ${host}`
-          : `Raw IP address instead of an official domain: ${host}`,
-      );
+      flags.push({
+        code: "URL_IP",
+        quote: url,
+        why:
+          lang === "vi"
+            ? `Địa chỉ IP thay vì tên miền chính thức: ${host}`
+            : `Raw IP address instead of an official domain: ${host}`,
+      });
     }
     if (/(verify|login|secure|xac-thuc|dang-nhap|mo-khoa)/i.test(url)) {
       weight += 10;
-      flags.push(
-        lang === "vi"
-          ? `Đường dẫn chứa từ khoá "xác thực/đăng nhập" đáng ngờ: ${host}`
-          : `URL contains suspicious "verify/login" wording: ${host}`,
-      );
+      flags.push({
+        code: "URL_VERIFY",
+        quote: url,
+        why:
+          lang === "vi"
+            ? `Đường dẫn chứa từ khoá "xác thực/đăng nhập" đáng ngờ: ${host}`
+            : `URL contains suspicious "verify/login" wording: ${host}`,
+      });
     }
   }
   return { weight: Math.min(weight, 60), flags };
 }
 
-const level = (score: number): RiskLevel =>
-  score >= 60 ? "danger" : score >= 25 ? "suspicious" : "safe";
+/** Lớp 3 — ngưỡng mức rủi ro: Xanh 0–29 · Vàng 30–69 · Đỏ 70–100 */
+export function levelForScore(score: number): RiskLevel {
+  if (score <= RISK_THRESHOLDS.green) return "safe";
+  if (score <= RISK_THRESHOLDS.yellow) return "suspicious";
+  return "danger";
+}
+
+function median(nums: number[]): number {
+  if (!nums.length) return 0;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/** Lớp 0 — tín hiệu thiết bị. */
+export function buildDeviceSignals(input: EvaluatePayoutInput): DeviceSignal[] {
+  const s = input.deviceSignals ?? {};
+  return [
+    {
+      code: "D1",
+      label: "Đang ghi / chia sẻ màn hình",
+      points: 25,
+      active: Boolean(s.screenSharing),
+    },
+    { code: "D2", label: "Đang trong cuộc gọi", points: 15, active: Boolean(s.inCall) },
+  ];
+}
+
+/** Lớp 1 — luật R1…R8. */
+export function buildRules(input: EvaluatePayoutInput, state: AppState, lang: Lang): RiskRule[] {
+  const t = <T,>(vi: T, en: T) => (lang === "vi" ? vi : en);
+  const balance = Math.max(state.fund.balance, 1);
+  const ratio = input.amount / balance;
+  const hour = new Date().getHours();
+
+  const resolved = state.payouts.filter(
+    (p) => p.status !== "DRAFT" && p.status !== "ANALYZING",
+  );
+  const knownAccounts = resolved
+    .filter((p) => p.status === "PAID" || p.status === "APPROVED_AUTO" || p.status === "APPROVED_BY_GUARDIAN")
+    .map((p) => norm(p.recipientAccount));
+  const isNewRecipient = !knownAccounts.includes(norm(input.recipientAccount));
+
+  const med = median(resolved.map((p) => p.amount));
+  const recent = resolved.filter(
+    (p) => Date.now() - new Date(p.createdAt).getTime() <= 60 * 60 * 1000,
+  );
+  const spentTotal = state.budgets.reduce((s, b) => s + b.spent, 0);
+  const headroom = state.fund.monthlyTarget - spentTotal;
+
+  const blocked = state.blocklist.some(
+    (b) => norm(b) && (norm(input.recipientName).includes(norm(b)) || norm(input.recipientAccount).includes(norm(b))),
+  );
+
+  const r1 = ratio >= 0.6 ? 30 : ratio >= 0.3 ? 20 : 0;
+  const r2 = isNewRecipient ? 15 : 0;
+  const r3 = hour >= 22 || hour < 6 ? 10 : 0;
+  const r4 = med > 0 && input.amount > med * 3 ? 15 : 0;
+  const r5 = input.amount > headroom && headroom >= 0 ? 10 : 0;
+  const r6 = recent.length >= 3 ? 10 : 0;
+  const noEvidence =
+    !input.evidenceText?.trim() && !input.evidenceUrl?.trim() && !input.evidenceImage;
+  const r7 = input.amount >= 2_000_000 && noEvidence ? 15 : 0;
+  const r8 = blocked ? 100 : 0;
+
+  return [
+    {
+      code: "R1",
+      label: t("Số tiền chiếm tỷ lệ lớn của quỹ", "Large share of the fund balance"),
+      points: r1,
+      hit: r1 > 0,
+      evidence: t(
+        `${(ratio * 100).toFixed(0)}% số dư quỹ`,
+        `${(ratio * 100).toFixed(0)}% of fund balance`,
+      ),
+    },
+    {
+      code: "R2",
+      label: t("Người nhận chưa từng giao dịch", "Recipient has never transacted"),
+      points: r2,
+      hit: r2 > 0,
+      evidence: input.recipientName || input.recipientAccount,
+    },
+    {
+      code: "R3",
+      label: t("Khung giờ 22:00–06:00", "Initiated between 22:00–06:00"),
+      points: r3,
+      hit: r3 > 0,
+      evidence: `${hour}h`,
+    },
+    {
+      code: "R4",
+      label: t("Vượt 3× trung vị lệnh chi trước đó", "More than 3× the median past payout"),
+      points: r4,
+      hit: r4 > 0,
+      evidence: med ? t(`trung vị ${Math.round(med).toLocaleString("vi-VN")}đ`, `median ${Math.round(med).toLocaleString("en-US")}đ`) : undefined,
+    },
+    {
+      code: "R5",
+      label: t("Vượt ngân sách hạng mục còn lại", "Exceeds remaining category budget"),
+      points: r5,
+      hit: r5 > 0,
+      evidence: t(`còn ${Math.max(headroom, 0).toLocaleString("vi-VN")}đ`, `${Math.max(headroom, 0).toLocaleString("en-US")}đ left`),
+    },
+    {
+      code: "R6",
+      label: t("Từ 3 lệnh chi / 60 phút", "3+ payouts within 60 minutes"),
+      points: r6,
+      hit: r6 > 0,
+      evidence: `${recent.length}`,
+    },
+    {
+      code: "R7",
+      label: t("≥2.000.000đ nhưng không có bằng chứng", "≥2,000,000đ with no evidence attached"),
+      points: r7,
+      hit: r7 > 0,
+    },
+    {
+      code: "R8",
+      label: t("Người nhận trong danh sách chặn", "Recipient is on the blocklist"),
+      points: r8,
+      hit: r8 > 0,
+      evidence: blocked ? input.recipientName : undefined,
+    },
+  ];
+}
+
+/** Chống bịa: chỉ giữ cờ đỏ có câu trích khớp bằng chứng gốc. */
+export function applyQuoteGuard(flags: RedFlag[], hay: string): { flags: RedFlag[]; dropped: number } {
+  const n = norm(hay);
+  const kept = flags.filter((f) => {
+    const q = norm(f.quote).trim();
+    if (!q) return false;
+    // khớp tương đối: 60% đầu câu trích phải xuất hiện trong bằng chứng
+    const probe = q.slice(0, Math.max(8, Math.min(q.length, 24)));
+    return n.includes(probe) || n.includes(q);
+  });
+  return { flags: kept, dropped: flags.length - kept.length };
+}
+
+function pickScamType(groups: Triggered[], urlScan: UrlScan, flags: RedFlag[]): ScamType {
+  if (urlScan.weight >= 18) return "PHISHING_LINK";
+  if (!groups.length) return flags.length ? "OTHER" : "NONE";
+  return [...groups].sort((a, b) => b.weight - a.weight)[0].scamType;
+}
+
+function pickTactics(groups: Triggered[]): Tactic[] {
+  const set = new Set<Tactic>();
+  for (const g of groups) g.tactics.forEach((x) => set.add(x));
+  return Array.from(set);
+}
+
+function confidenceFor(score: number, flags: number, degraded = false): Confidence {
+  if (degraded) return "LOW";
+  if (score >= 70 || (score <= 10 && flags === 0)) return "HIGH";
+  if (flags >= 2) return "HIGH";
+  return "MEDIUM";
+}
 
 /* ------------------------------------------------------------------ */
 
@@ -223,178 +446,243 @@ export function evaluatePayoutHeuristic(
     .filter(Boolean)
     .join(" \n ");
 
-  /* ---- Layer 1: behaviour & anomaly ---- */
-  const behaviorFindings: string[] = [];
-  const behaviorFlags: string[] = [];
-  let behavior = 0;
+  /* ---- Lớp 0: tín hiệu thiết bị ---- */
+  const deviceSignals = buildDeviceSignals(input);
+  const devicePoints = deviceSignals.reduce((s, d) => s + (d.active ? d.points : 0), 0);
+  const forcedRed = Boolean(
+    deviceSignals.find((d) => d.code === "D1")?.active &&
+      deviceSignals.find((d) => d.code === "D2")?.active,
+  );
 
-  const ratio = input.amount / Math.max(state.fund.balance, 1);
-  if (ratio >= 0.25) {
-    behavior += 22;
-    behaviorFlags.push(
-      t(
-        `Rút ${(ratio * 100).toFixed(0)}% toàn bộ quỹ trong một lệnh chi`,
-        `Withdraws ${(ratio * 100).toFixed(0)}% of the entire fund in one request`,
-      ),
-    );
-  } else if (ratio >= 0.12) {
-    behavior += 12;
-    behaviorFlags.push(
-      t(
-        `Số tiền chiếm ${(ratio * 100).toFixed(0)}% quỹ — cao hơn mức thông thường`,
-        `Amount equals ${(ratio * 100).toFixed(0)}% of the fund — above normal`,
-      ),
-    );
-  } else if (ratio >= 0.06) {
-    behavior += 5;
-    behaviorFlags.push(
-      t(`Số tiền khá lớn so với số dư quỹ`, `Relatively large vs. fund balance`),
-    );
-  }
+  /* ---- Lớp 1: luật R1–R8 ---- */
+  const rules = buildRules(input, state, lang);
+  const ruleHits = rules.filter((r) => r.hit);
+  const ruleScore = Math.min(100, ruleHits.reduce((s, r) => s + r.points, 0) + devicePoints);
+  const blockedRecipient = Boolean(rules.find((r) => r.code === "R8")?.hit);
 
-  const hour = new Date().getHours();
-  if (hour >= 23 || hour < 5) {
-    behavior += 10;
-    behaviorFlags.push(
-      t(`Thực hiện lúc ${hour}h — khung giờ bất thường`, `Initiated at ${hour}:00 — unusual hour`),
-    );
-  }
-
-  const known = state.payouts
-    .filter((p) => p.status === "SETTLED" || p.status === "APPROVED")
-    .map((p) => norm(p.recipientAccount));
-  const isNewRecipient = !known.includes(norm(input.recipientAccount));
-  if (isNewRecipient) {
-    behavior += 12;
-    behaviorFlags.push(
-      t(
-        `Tài khoản nhận chưa từng giao dịch với quỹ (${input.bank})`,
-        `Recipient account has never transacted with the fund (${input.bank})`,
-      ),
-    );
-  } else {
-    behaviorFindings.push(
-      t(`Tài khoản nhận là người quen, đã giao dịch trước đó`, `Recipient is a known, prior payee`),
-    );
-  }
-
-  const digits = input.recipientAccount.replace(/\D/g, "");
-  if (digits.length < 8 || digits.length > 19) {
-    behavior += 8;
-    behaviorFlags.push(
-      t(`Số tài khoản không đúng định dạng ngân hàng`, `Account number has an invalid format`),
-    );
-  }
-
-  const member = state.members.find((m) => m.id === input.memberId);
-  if (member && !member.isGuardian) {
-    behavior += 8;
-    behaviorFlags.push(
-      t(
-        `Người tạo lệnh thuộc nhóm cần được bảo vệ (không có quyền đồng duyệt)`,
-        `Requester is in a protected group (no co-sign authority)`,
-      ),
-    );
-  }
-
-  if (behaviorFlags.length === 0) {
-    behaviorFindings.push(
-      t(
-        `Số tiền, thời điểm và tài khoản nhận đều nằm trong ngưỡng an toàn`,
-        `Amount, timing and payee are all within safe thresholds`,
-      ),
-    );
-  }
-  behavior = Math.min(behavior, 45);
-
-  /* ---- Layer 2: context & social engineering ---- */
-  const contextFlags: string[] = [];
+  /* ---- Lớp 2: ngữ cảnh (mô phỏng AI) ---- */
   const groups = scanGroups(hay);
-  let context = 0;
-  for (const g of groups) {
-    context += g.weight;
-    contextFlags.push(
-      lang === "vi"
-        ? `${g.vi} (từ khoá: ${g.hits.map((h) => `"${h}"`).join(", ")})`
-        : g.en,
-    );
-  }
   const urls = extractUrls([input.evidenceUrl, input.evidenceText].filter(Boolean).join(" "));
   const urlScan = scanUrls(urls, lang);
-  context += urlScan.weight;
+
+  const contextFlags: RedFlag[] = [];
+  for (const g of groups) {
+    contextFlags.push({
+      code: `CTX_${g.key.toUpperCase()}`,
+      quote: quoteAround(hay, g.hits[0]),
+      why: lang === "vi" ? g.vi : g.en,
+    });
+  }
   contextFlags.push(...urlScan.flags);
-  context = Math.min(context, 70);
+  const contextScore = clamp(
+    Math.round(groups.reduce((s, g) => s + g.weight, 0) + urlScan.weight),
+    0,
+    100,
+  );
 
-  const contextFindings =
-    contextFlags.length > 0
-      ? contextFlags
-      : [t(`Không phát hiện mẫu kịch bản lừa đảo phổ biến`, `No common scam pattern detected`)];
+  /* ---- hàng rào chống bịa: quote matching ---- */
+  const guard = applyQuoteGuard(contextFlags, hay);
 
-  /* ---- Layer 3: decision & scoring ---- */
-  const score = clamp(Math.round(behavior + context), 0, 100);
-  const lvl = level(score);
-  const decision: RiskAnalysis["decision"] = lvl === "safe" ? "APPROVED" : "FROZEN_FOR_REVIEW";
+  /* ---- Lớp 3: công thức ---- */
+  let score = Math.min(
+    100,
+    Math.max(ruleScore, contextScore) + (ruleScore >= 30 && contextScore >= 30 ? 10 : 0),
+  );
+  if (forcedRed || blockedRecipient) score = 100;
+  const level = levelForScore(score);
+  const decision: RiskAnalysis["decision"] = level === "safe" ? "APPROVED" : "FROZEN_FOR_REVIEW";
+
+  /* ---- cờ đỏ tổng hợp (luật + ngữ cảnh) ---- */
+  const redFlags: RedFlag[] = [
+    ...ruleHits
+      .filter((r) => r.code !== "R8")
+      .map<RedFlag>((r) => ({
+        code: r.code,
+        quote: r.evidence ? quoteAround(hay, r.evidence) : "",
+        why: r.label,
+      })),
+    ...(blockedRecipient
+      ? [
+          {
+            code: "R8",
+            quote: input.recipientName,
+            why: t("Người nhận nằm trong danh sách chặn của quỹ", "Recipient is on the fund blocklist"),
+          } satisfies RedFlag,
+        ]
+      : []),
+    ...(forcedRed
+      ? [
+          {
+            code: "D1+D2",
+            quote: t("Thiết bị đang ghi màn hình và trong cuộc gọi", "Device is screen-sharing during a call"),
+            why: t(
+              "Kẻ lừa đảo thường hướng dẫn nạn nhân chia sẻ màn hình trong lúc gọi điện",
+              "Scammers commonly walk victims through screen sharing while on a call",
+            ),
+          } satisfies RedFlag,
+        ]
+      : []),
+    ...guard.flags,
+  ];
+
+  /* ---- 3 thẻ lớp để hiển thị ---- */
+  const behaviorFindings = [
+    ...deviceSignals.filter((d) => d.active).map((d) => `${d.code} · ${d.label} (+${d.points})`),
+    ...ruleHits.map((r) => `${r.code} · ${r.label} (+${r.points})${r.evidence ? ` — ${r.evidence}` : ""}`),
+  ];
+  const contextFindings = guard.flags.length
+    ? guard.flags.map((f) => f.why)
+    : [t("Không phát hiện mẫu kịch bản lừa đảo phổ biến", "No common scam pattern detected")];
 
   const checks: RiskCheck[] = [
     {
       key: "behavior",
-      score: Math.round((behavior / 45) * 100),
-      status: level(behavior * 2),
-      findings: behaviorFlags.length ? behaviorFlags : behaviorFindings,
+      score: clamp(ruleScore, 0, 100),
+      status: levelForScore(ruleScore),
+      findings: behaviorFindings.length
+        ? behaviorFindings
+        : [t("Không luật định mức nào bị vi phạm", "No deterministic rule was triggered")],
     },
     {
       key: "context",
-      score: Math.round((context / 70) * 100),
-      status: level(context),
+      score: contextScore,
+      status: levelForScore(contextScore),
       findings: contextFindings,
     },
     {
       key: "decision",
       score,
-      status: lvl,
+      status: level,
       findings:
         decision === "APPROVED"
-          ? [t(`Đủ điều kiện giải ngân tự động`, `Eligible for automatic release`)]
+          ? [t(`Điểm rủi ro ${score}/100 — giải ngân ngay`, `Risk score ${score}/100 — release immediately`)]
           : [
               t(
-                `Điểm rủi ro ${score}/100 → tự động đóng băng và chuyển sang đồng duyệt nhóm`,
-                `Risk score ${score}/100 → auto-frozen and escalated for group co-signing`,
+                `Điểm rủi ro ${score}/100 → đóng băng, chuyển Guardian đồng duyệt`,
+                `Risk score ${score}/100 → frozen, escalated to a Guardian`,
               ),
             ],
     },
   ];
 
-  const redFlags = [...behaviorFlags, ...contextFlags];
+  const scamType = pickScamType(groups, urlScan, guard.flags);
+  const tactics = pickTactics(groups);
 
   const summary =
     decision === "APPROVED"
       ? t(
-          `Lệnh chi khớp với thói quen chi tiêu của quỹ, người nhận đã từng giao dịch và không có dấu hiệu thao túng tâm lý. Điểm rủi ro ${score}/100 — an toàn để giải ngân.`,
+          `Lệnh chi khớp thói quen chi tiêu của quỹ, người nhận quen và không có dấu hiệu thao túng tâm lý. Điểm rủi ro ${score}/100 — an toàn để giải ngân.`,
           `This payout matches the fund's spending pattern, the payee is known and no coercion signals were found. Risk score ${score}/100 — safe to release.`,
         )
       : t(
-          `Phát hiện ${redFlags.length} dấu hiệu rủi ro. ${contextFlags[0] ?? ""} Lệnh chi đã được đóng băng tạm thời; cần thành viên khác xem bằng chứng và đồng duyệt trước khi tiền rời quỹ.`,
-          `${redFlags.length} risk signals detected. ${contextFlags[0] ?? ""} The payout is temporarily frozen; another member must review the evidence and co-sign before funds leave the vault.`,
+          `Phát hiện ${redFlags.length} dấu hiệu rủi ro (luật ${ruleScore} điểm, ngữ cảnh ${contextScore} điểm). Lệnh chi đã được đóng băng; cần Guardian xem bằng chứng và đồng duyệt.`,
+          `${redFlags.length} risk signals detected (rules ${ruleScore}, context ${contextScore}). The payout is frozen; a Guardian must review the evidence and co-sign.`,
         );
 
   return {
     score,
-    level: lvl,
+    ruleScore,
+    contextScore,
+    level,
     decision,
-    summary,
+    scamType,
+    tactics,
+    confidence: confidenceFor(score, redFlags.length),
     redFlags,
+    rules,
+    deviceSignals,
     checks,
+    summary,
+    summaryRequester:
+      decision === "APPROVED"
+        ? t("Lệnh chi hợp lệ, hệ thống giải ngân ngay.", "Valid payout — released right away.")
+        : t(
+            "Lệnh chi đang bị tạm giữ. Đừng chuyển tiền cho tới khi có người thân đồng duyệt.",
+            "This payout is on hold. Do not transfer until a family member co-signs.",
+          ),
+    summaryGuardian:
+      decision === "APPROVED"
+        ? t("Không cần can thiệp.", "No action needed.")
+        : t(
+            "Hãy gọi trực tiếp cho người tạo lệnh bằng số đã lưu; tuyệt đối không làm theo hướng dẫn của người lạ.",
+            "Call the requester directly on their saved number; never follow a stranger's instructions.",
+          ),
     recommendation:
       decision === "APPROVED"
         ? t(
-            `Có thể cho phép giải ngân. Hệ thống vẫn lưu lại nhật ký để đối chiếu sau.`,
-            `Safe to release. The system still records an audit trail for later review.`,
+            "Có thể cho phép giải ngân. Hệ thống vẫn lưu nhật ký để đối chiếu sau.",
+            "Safe to release. The system still records an audit trail for later review.",
           )
         : t(
-            `KHÔNG nên chuyển tiền. Hãy gọi điện trực tiếp cho người nhận bằng số đã lưu, tuyệt đối không chuyển theo hướng dẫn của người lạ.`,
-            `Do NOT transfer. Call the recipient directly using a saved number; never follow a stranger's instructions.`,
+            "KHÔNG nên chuyển tiền. Hãy gọi điện xác minh trực tiếp bằng số đã lưu.",
+            "Do NOT transfer. Verify by calling the saved number directly.",
           ),
+    audit: {
+      model: HEURISTIC_MODEL,
+      promptVersion: PROMPT_VERSION,
+      latencyMs: 0,
+      degraded: false,
+      quoteGuard: { checked: contextFlags.length, dropped: guard.dropped },
+    },
     engine: "heuristic",
+  };
+}
+
+/**
+ * Hàng rào chống lỗi hạ tầng: khi model lỗi / quá hạn (>15s),
+ * hạ về tối thiểu mức Vàng — không bao giờ tự động cho Xanh.
+ */
+export function buildDegradedAnalysis(
+  input: EvaluatePayoutInput,
+  state: AppState,
+  opts: { model: string; latencyMs: number },
+): RiskAnalysis {
+  const base = evaluatePayoutHeuristic(input, state);
+  const lang: Lang = input.lang ?? "vi";
+  const score = Math.max(base.score, RISK_THRESHOLDS.green + 1);
+  const level = levelForScore(Math.max(score, 30));
+  return {
+    ...base,
+    score: Math.max(score, 30),
+    level,
+    decision: "FROZEN_FOR_REVIEW",
+    confidence: "LOW",
+    redFlags: [
+      ...base.redFlags,
+      {
+        code: "ENGINE_DEGRADED",
+        quote: "",
+        why:
+          lang === "vi"
+            ? `Bộ máy AI không phản hồi trong 15 giây — tạm xếp mức Vàng để an toàn.`
+            : `The AI engine did not respond within 15 seconds — defaulted to Yellow for safety.`,
+      },
+    ],
+    checks: base.checks.map((c) =>
+      c.key === "decision"
+        ? {
+            ...c,
+            score: Math.max(score, 30),
+            status: level,
+            findings: [
+              lang === "vi"
+                ? `AI không phản hồi trong 15s → mặc định mức Vàng (không bao giờ tự Xanh).`
+                : `AI timed out after 15s → defaulted to Yellow (never auto-Green).`,
+            ],
+          }
+        : c,
+    ),
+    summary:
+      lang === "vi"
+        ? `Không nhận được kết quả AI trong 15 giây. Để an toàn, lệnh chi được xếp tối thiểu mức Vàng và chuyển Guardian đồng duyệt.`
+        : `No AI result within 15 seconds. To stay safe, the payout is set to at least Yellow and escalated to a Guardian.`,
+    audit: {
+      model: opts.model,
+      promptVersion: PROMPT_VERSION,
+      latencyMs: opts.latencyMs,
+      degraded: true,
+      quoteGuard: { checked: 0, dropped: 0 },
+    },
   };
 }
 
@@ -525,4 +813,9 @@ export function planBudgetHeuristic(
     categories,
     engine: "heuristic",
   };
+}
+
+/** Tiện ích cho UI: có phải lệnh chi đang chờ con người xử lý không. */
+export function isPayoutPending(p: PayoutRequest) {
+  return p.status === "FROZEN";
 }

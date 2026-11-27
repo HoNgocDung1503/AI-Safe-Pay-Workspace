@@ -3,6 +3,7 @@ import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { AppState } from "@/lib/types";
 import { buildInitialState } from "./seed";
+import { applyLifecycle } from "./lifecycle";
 
 /* ============================================================
    Persistence layer.
@@ -66,7 +67,7 @@ async function writeFileState(state: AppState) {
   }
 }
 
-export async function getState(): Promise<AppState> {
+async function loadState(): Promise<AppState> {
   const sb = supabase();
   if (sb) {
     try {
@@ -96,6 +97,15 @@ export async function getState(): Promise<AppState> {
 
   if (!memoryState) memoryState = buildInitialState("memory");
   return memoryState;
+}
+
+/** Đọc state và áp máy trạng thái (hết hạn 24h / giải ngân sau 30 phút). */
+export async function getState(): Promise<AppState> {
+  const state = await loadState();
+  if (applyLifecycle(state)) {
+    return saveState(state);
+  }
+  return state;
 }
 
 export async function saveState(state: AppState): Promise<AppState> {

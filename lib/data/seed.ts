@@ -19,46 +19,47 @@ export const FUND: Fund = {
   id: "fund_family",
   name: "Quỹ Gia đình — Nhà mình",
   currency: "VND",
-  balance: 24_860_000,
-  monthlyTarget: 30_000_000,
+  balance: 12_400_000,
+  monthlyTarget: 20_000_000,
 };
 
+/** Persona mẫu theo đặc tả Finance Guard: Cô Lan (58), Minh (27, Guardian), Trưởng quỹ. */
 export const MEMBERS: Member[] = [
   {
-    id: "m_hung",
-    name: "Bố Hùng",
+    id: "m_lan",
+    name: "Cô Lan",
     role: "parent",
-    isGuardian: true,
+    isGuardian: false,
     accent: "#FFB020",
-    initials: "BH",
-    contributed: 12_000_000,
+    initials: "CL",
+    contributed: 6_000_000,
   },
   {
-    id: "m_mai",
-    name: "Mẹ Mai",
+    id: "m_minh",
+    name: "Minh",
+    role: "member",
+    isGuardian: true,
+    accent: "#1FD39F",
+    initials: "M",
+    contributed: 4_500_000,
+  },
+  {
+    id: "m_lead",
+    name: "Bác Tâm (Trưởng quỹ)",
     role: "parent",
     isGuardian: true,
     accent: "#FF6B8A",
-    initials: "MM",
-    contributed: 9_500_000,
+    initials: "BT",
+    contributed: 5_000_000,
   },
   {
-    id: "m_anh",
-    name: "Con Minh Anh",
+    id: "m_vy",
+    name: "Vy",
     role: "child",
-    isGuardian: true,
-    accent: "#1FD39F",
-    initials: "MA",
-    contributed: 4_200_000,
-  },
-  {
-    id: "m_ba",
-    name: "Bà ngoại Thu",
-    role: "parent",
     isGuardian: false,
     accent: "#A78BFA",
-    initials: "BT",
-    contributed: 2_000_000,
+    initials: "V",
+    contributed: 1_000_000,
   },
 ];
 
@@ -75,20 +76,20 @@ export const TRANSACTIONS: Transaction[] = [
   {
     id: "tx_1",
     kind: "contribution",
-    amount: 12_000_000,
-    memberId: "m_hung",
+    amount: 6_000_000,
+    memberId: "m_lan",
     categoryId: "cat_food",
-    description: "Nạp quỹ tháng 11 — Bố Hùng",
+    description: "Nạp quỹ tháng 11 — Cô Lan",
     createdAt: iso(72),
     status: "settled",
   },
   {
     id: "tx_2",
     kind: "contribution",
-    amount: 9_500_000,
-    memberId: "m_mai",
+    amount: 4_500_000,
+    memberId: "m_minh",
     categoryId: "cat_food",
-    description: "Nạp quỹ tháng 11 — Mẹ Mai",
+    description: "Nạp quỹ tháng 11 — Minh",
     createdAt: iso(71),
     status: "settled",
   },
@@ -96,7 +97,7 @@ export const TRANSACTIONS: Transaction[] = [
     id: "tx_3",
     kind: "expense",
     amount: 1_480_000,
-    memberId: "m_mai",
+    memberId: "m_lan",
     categoryId: "cat_food",
     description: "Đi chợ cuối tuần — Siêu thị Co.opmart",
     createdAt: iso(30),
@@ -106,7 +107,7 @@ export const TRANSACTIONS: Transaction[] = [
     id: "tx_4",
     kind: "expense",
     amount: 2_640_000,
-    memberId: "m_hung",
+    memberId: "m_lead",
     categoryId: "cat_bills",
     description: "Hóa đơn điện + nước tháng 11",
     createdAt: iso(26),
@@ -116,9 +117,9 @@ export const TRANSACTIONS: Transaction[] = [
     id: "tx_5",
     kind: "expense",
     amount: 890_000,
-    memberId: "m_anh",
+    memberId: "m_minh",
     categoryId: "cat_travel",
-    description: "Đổ xăng + grab đi học cả tuần",
+    description: "Đổ xăng + grab đi làm cả tuần",
     createdAt: iso(20),
     status: "settled",
   },
@@ -126,7 +127,7 @@ export const TRANSACTIONS: Transaction[] = [
     id: "tx_6",
     kind: "expense",
     amount: 1_450_000,
-    memberId: "m_mai",
+    memberId: "m_lead",
     categoryId: "cat_shop",
     description: "Đồ dùng gia đình — Shopee",
     createdAt: iso(12),
@@ -136,7 +137,7 @@ export const TRANSACTIONS: Transaction[] = [
     id: "tx_7",
     kind: "expense",
     amount: 620_000,
-    memberId: "m_ba",
+    memberId: "m_lan",
     categoryId: "cat_health",
     description: "Mua thuốc huyết áp — Nhà thuốc An Khang",
     createdAt: iso(8),
@@ -145,19 +146,25 @@ export const TRANSACTIONS: Transaction[] = [
 ];
 
 export const TRANSACTION_DESCRIPTIONS_EN: Record<string, string> = {
-  tx_1: "November fund contribution — Hùng",
-  tx_2: "November fund contribution — Mai",
+  tx_1: "November fund contribution — Lan",
+  tx_2: "November fund contribution — Minh",
   tx_3: "Weekend groceries — Co.opmart",
   tx_4: "November electricity and water bills",
-  tx_5: "Fuel and school rides for the week",
+  tx_5: "Fuel and commute rides for the week",
   tx_6: "Household supplies — Shopee",
   tx_7: "Blood pressure medication — An Khang Pharmacy",
 };
 
+/** Danh sách người nhận bị chặn — luật R8 (ép mức Đỏ). */
+export const BLOCKLIST: string[] = [
+  "9704229201234567", // tài khoản giả danh điện lực
+  "Nguyễn Văn Dũng",
+];
+
 export const PAYOUTS: PayoutRequest[] = [
   {
     id: "po_demo_1",
-    memberId: "m_ba",
+    memberId: "m_lan",
     amount: 5_000_000,
     recipientName: "Nguyễn Văn Dũng",
     recipientAccount: "9704229201234567",
@@ -170,25 +177,38 @@ export const PAYOUTS: PayoutRequest[] = [
     createdAt: iso(5),
     status: "FROZEN",
     cosigns: [],
+    deviceSignals: { screenSharing: true, inCall: true },
+    blockedRecipient: true,
+    events: [
+      { at: iso(5), type: "CREATED", actorId: "m_lan" },
+      { at: iso(5), type: "ANALYZED", note: "SCORE 100" },
+      { at: iso(5), type: "FROZEN" },
+    ],
   },
   {
     id: "po_demo_2",
-    memberId: "m_mai",
+    memberId: "m_lan",
     amount: 3_200_000,
     recipientName: "Trần Thị Hồng",
     recipientAccount: "19034567890123",
     bank: "Techcombank",
-    reason: "Trả tiền tiền nhà tháng 11 cho chủ nhà cô Hồng (đã thuê 3 năm).",
+    reason: "Trả tiền nhà tháng 11 cho chủ nhà cô Hồng (đã thuê 3 năm).",
     evidenceKind: "text",
     evidenceText:
       "Em chuyển tiền nhà tháng này cho cô nhé. Cô cảm ơn con, đúng số tài khoản cũ như mọi tháng.",
     createdAt: iso(40),
-    status: "SETTLED",
-    cosigns: [{ memberId: "m_hung", decision: "approve", at: iso(39) }],
+    status: "PAID",
+    cosigns: [{ memberId: "m_lead", decision: "approve", at: iso(39) }],
+    events: [
+      { at: iso(40), type: "CREATED", actorId: "m_lan" },
+      { at: iso(40), type: "ANALYZED", note: "SCORE 20" },
+      { at: iso(39), type: "COSIGN_APPROVED", actorId: "m_lead" },
+      { at: iso(39), type: "RELEASED" },
+    ],
   },
   {
     id: "po_demo_3",
-    memberId: "m_anh",
+    memberId: "m_vy",
     amount: 8_500_000,
     recipientName: "Đầu tư Andromeda",
     recipientAccount: "0888999111",
@@ -201,7 +221,12 @@ export const PAYOUTS: PayoutRequest[] = [
     createdAt: iso(60),
     status: "REJECTED",
     cosigns: [
-      { memberId: "m_hung", decision: "reject", at: iso(59), note: "Lừa đảo đầu tư, đã bị khoá." },
+      { memberId: "m_lead", decision: "reject", at: iso(59), note: "Lừa đảo đầu tư, đã bị khoá." },
+    ],
+    events: [
+      { at: iso(60), type: "CREATED", actorId: "m_vy" },
+      { at: iso(60), type: "ANALYZED", note: "SCORE 92" },
+      { at: iso(59), type: "COSIGN_REJECTED", actorId: "m_lead" },
     ],
   },
 ];
@@ -212,7 +237,13 @@ export function buildInitialState(storage: AppState["storage"] = "memory"): AppS
     members: MEMBERS.map((m) => ({ ...m })),
     budgets: BUDGETS.map((b) => ({ ...b })),
     transactions: TRANSACTIONS.map((t) => ({ ...t })),
-    payouts: PAYOUTS.map((p) => ({ ...p, cosigns: p.cosigns.map((c) => ({ ...c })) })),
+    payouts: PAYOUTS.map((p) => ({
+      ...p,
+      cosigns: p.cosigns.map((c) => ({ ...c })),
+      events: p.events.map((e) => ({ ...e })),
+      supplements: p.supplements?.map((s) => ({ ...s })) ?? [],
+    })),
+    blocklist: [...BLOCKLIST],
     updatedAt: new Date().toISOString(),
     storage,
   };
@@ -303,6 +334,8 @@ export interface SamplePayout {
   chat: { side: "them" | "me"; name: string; text: string; time: string }[];
   expect: "FROZEN" | "APPROVED";
   memberId: string;
+  /** Lớp 0 — tín hiệu thiết bị mô phỏng cho kịch bản mẫu. */
+  deviceSignals?: { screenSharing?: boolean; inCall?: boolean };
 }
 
 export const SAMPLE_PAYOUTS: Record<string, SamplePayout> = {
@@ -326,7 +359,8 @@ export const SAMPLE_PAYOUTS: Record<string, SamplePayout> = {
       { side: "them", name: "+84 96 812 44 07", text: "Tuyệt đối KHÔNG thông báo cho người thân hay liên hệ tổng đài.", time: "22:42" },
     ],
     expect: "FROZEN",
-    memberId: "m_ba",
+    memberId: "m_lan",
+    deviceSignals: { screenSharing: true, inCall: true },
   },
   scam_job: {
     id: "scam_job",
@@ -347,7 +381,7 @@ export const SAMPLE_PAYOUTS: Record<string, SamplePayout> = {
       { side: "them", name: "Tuyển dụng TMĐT", text: "Nhiều chị làm rồi nhận 8-10tr/ngày. Chỉ còn 2 slot cuối hôm nay.", time: "14:07" },
     ],
     expect: "FROZEN",
-    memberId: "m_mai",
+    memberId: "m_lan",
   },
   scam_phishing: {
     id: "scam_phishing",
@@ -369,7 +403,7 @@ export const SAMPLE_PAYOUTS: Record<string, SamplePayout> = {
       { side: "them", name: "VCB Support", text: "Sau khi xác thực, số dư 2.000.000đ sẽ được bảo lưu an toàn.", time: "09:13" },
     ],
     expect: "FROZEN",
-    memberId: "m_hung",
+    memberId: "m_lead",
   },
   legit_rent: {
     id: "legit_rent",
@@ -389,6 +423,6 @@ export const SAMPLE_PAYOUTS: Record<string, SamplePayout> = {
       { side: "me", name: "Mẹ Mai", text: "Dạ vâng cô, con chuyển đúng STK Techcombank cũ ạ.", time: "08:31" },
     ],
     expect: "APPROVED",
-    memberId: "m_mai",
+    memberId: "m_lan",
   },
 };

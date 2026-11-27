@@ -7,25 +7,32 @@ import {
   Ban,
   CircleCheck,
   CircleExclamationPoint,
+  CircleX,
   ClipboardCheck,
+  Clock,
   Coins,
+  Cpu,
   Crosshair,
   ExternalLink,
+  Fingerprint,
   Gauge,
   Hash,
   ImagePlus,
   Landmark,
   Layers,
   Link2,
+  ListChecks,
   LoaderCircle,
   MessageSquareText,
   Radar,
   Scale,
   ScrollText,
   Send,
+  ShieldAlert,
   ShieldCheck,
   Siren,
   Snowflake,
+  Tag,
   UserRoundCheck,
   Wallet,
   WandSparkles,
@@ -45,16 +52,24 @@ import {
   Textarea,
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { formatVND, maskAccount, riskTone, statusTone } from "@/lib/format";
+import {
+  formatDateTime,
+  formatVND,
+  isReleasedStatus,
+  maskAccount,
+  riskTone,
+  statusTone,
+} from "@/lib/format";
 import { SAMPLE_PAYOUTS, type SamplePayout } from "@/lib/data/seed";
 import type {
   AppState,
   EvaluatePayoutInput,
   PayoutRequest,
+  RedFlag,
   RiskAnalysis,
   RiskCheck,
-  RiskLevel,
 } from "@/lib/types";
+import { MAX_EVIDENCE_SUPPLEMENTS } from "@/lib/types";
 import type { DictKey } from "@/lib/i18n";
 
 type EvidenceKind = "text" | "image" | "link";
@@ -171,9 +186,10 @@ export default function GuardPage() {
       if (!res.ok || !json.analysis || !json.payout || !json.state) throw new Error("failed");
       applyState(json.state);
       setResult({ analysis: json.analysis, payout: json.payout });
+      const released = isReleasedStatus(json.payout.status);
       toast(
-        json.payout.status === "SETTLED" ? t("toast.payoutApproved") : t("toast.payoutFrozen"),
-        json.payout.status === "SETTLED" ? "safe" : "warn",
+        released ? t("toast.payoutApproved") : t("toast.payoutFrozen"),
+        released ? "safe" : "warn",
       );
     } catch {
       toast(t("toast.error"), "danger");
@@ -523,11 +539,57 @@ function GuardResult({
   lang: "vi" | "en";
   onReset: () => void;
 }) {
-  const { t, state } = useApp();
+  const { t, state, currentMemberId, applyState, toast } = useApp();
   const router = useRouter();
   const member = state?.members.find((m) => m.id === payout.memberId);
-  const approved = payout.status === "SETTLED" || payout.status === "APPROVED";
-  const tone = riskTone[analysis.level];
+
+  /* luôn đọc bản mới nhất trong store để phản ánh thao tác huỷ / bổ sung */
+  const live = state?.payouts.find((p) => p.id === payout.id) ?? payout;
+  const a = live.analysis ?? analysis;
+  const approved = isReleasedStatus(live.status);
+  const tone = riskTone[a.level];
+
+  const isOwner = live.memberId === currentMemberId;
+  const used = live.supplements?.length ?? 0;
+  const left = Math.max(0, MAX_EVIDENCE_SUPPLEMENTS - used);
+  const canSupplement = isOwner && live.status === "FROZEN" && left > 0;
+  const canAct = isOwner && (live.status === "FROZEN" || live.status === "APPROVED_BY_GUARDIAN");
+
+  const [supplement, setSupplement] = React.useState("");
+  const [busy, setBusy] = React.useState<"cancel" | "supplement" | null>(null);
+
+  const act = async (action: "cancel" | "supplement") => {
+    setBusy(action);
+    try {
+      const res = await fetch("/api/payout-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lang,
+          payoutId: live.id,
+          memberId: currentMemberId,
+          action,
+          text: action === "supplement" ? supplement.trim() : undefined,
+        }),
+      });
+      const json = (await res.json()) as { error?: string; state?: AppState };
+      if (json.state) applyState(json.state);
+      if (!res.ok) {
+        toast(t("toast.error"), "danger");
+        return;
+      }
+      if (action === "cancel") {
+        toast(t("toast.payoutCancelled"), "info");
+      } else {
+        setSupplement("");
+        toast(t("toast.evidenceAdded"), "brand");
+      }
+    } catch {
+      toast(t("toast.error"), "danger");
+    } finally {
+      setBusy(null);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -541,16 +603,26 @@ function GuardResult({
         }
       >
         <div className="flex flex-col items-center gap-4">
-          <RiskGauge score={analysis.score} level={analysis.level} label={t("guard.riskScore")} />
+          <RiskGauge score={a.score} level={a.level} label={t("guard.riskScore")} />
+
           {approved ? (
             <Badge tone="safe" dot>
               {t("guard.approved")}
             </Badge>
-          ) : (
+          ) : live.status === "APPROVED_BY_GUARDIAN" ? (
+            <span className="stamp text-sm text-brand-300">
+              <Clock className="size-4" />
+              {t("cosign.waitingCooldown")}
+            </span>
+          ) : live.status === "FROZEN" ? (
             <span className="stamp text-sm text-danger">
               <Snowflake className="size-4" />
               {t("guard.frozen")}
             </span>
+          ) : (
+            <Badge tone="neutral" dot>
+              {t(`status.${live.status}` as DictKey)}
+            </Badge>
           )}
 
           <p
@@ -567,7 +639,14 @@ function GuardResult({
             <span>{approved ? t("guard.approvedNotice") : t("guard.frozenNotice")}</span>
           </p>
 
-          <p className="text-center text-sm leading-relaxed text-mist">{analysis.summary}</p>
+          <p className="text-center text-sm leading-relaxed text-mist">{a.summary}</p>
+
+          {a.audit.degraded && (
+            <p className="flex items-center gap-2 rounded-xl border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
+              <ShieldAlert className="size-4 shrink-0" />
+              {t("guard.degraded")}
+            </p>
+          )}
 
           <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2.5">
             <span className="flex items-center gap-2 text-xs text-mist">
@@ -581,11 +660,11 @@ function GuardResult({
             </span>
             <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint">
               <WandSparkles className="size-3.5" />
-              {t("guard.engine")}: {analysis.engine === "gemini" ? "Gemini" : "Heuristic"}
+              {t("guard.engine")}: {a.engine === "gemini" ? "Gemini" : "Heuristic"}
             </span>
           </div>
 
-          {!approved && (
+          {live.status === "FROZEN" && (
             <Button
               block
               variant="warn"
@@ -598,26 +677,19 @@ function GuardResult({
         </div>
       </Panel>
 
+      {/* Lớp 0 · kịch bản · chiến thuật */}
+      <DeviceAndScript analysis={a} />
+
       {/* red flags */}
       <Panel
         title={t("guard.redFlags")}
         icon={<Siren className="size-4" />}
-        action={
-          <Badge tone={analysis.redFlags.length ? "danger" : "safe"}>
-            {analysis.redFlags.length}
-          </Badge>
-        }
+        action={<Badge tone={a.redFlags.length ? "danger" : "safe"}>{a.redFlags.length}</Badge>}
       >
-        {analysis.redFlags.length ? (
+        {a.redFlags.length ? (
           <ul className="flex flex-col gap-2">
-            {analysis.redFlags.map((flag, i) => (
-              <li
-                key={i}
-                className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger/8 px-3 py-2 text-xs leading-relaxed text-frost"
-              >
-                <Ban className="mt-0.5 size-3.5 shrink-0 text-danger" />
-                <span>{flag}</span>
-              </li>
+            {a.redFlags.map((flag, i) => (
+              <RedFlagRow key={i} flag={flag} />
             ))}
           </ul>
         ) : (
@@ -630,16 +702,75 @@ function GuardResult({
 
       {/* three layers */}
       <div className="flex flex-col gap-4">
-        {analysis.checks.map((check) => (
+        {a.checks.map((check) => (
           <LayerCard key={check.key} check={check} />
         ))}
       </div>
 
+      {/* luật định mức R1–R8 */}
+      <Panel title={t("guard.rules")} icon={<ListChecks className="size-4" />}>
+        <ul className="flex flex-col divide-y divide-line/60">
+          {a.rules.map((r) => (
+            <li key={r.code} className="flex items-center gap-3 py-2">
+              <span
+                className={cn(
+                  "grid size-6 shrink-0 place-items-center rounded-md border font-mono text-[10px] font-bold",
+                  r.hit ? "border-danger/40 bg-danger/10 text-danger" : "border-line bg-ink-850 text-faint",
+                )}
+              >
+                {r.code}
+              </span>
+              <span className={cn("flex-1 text-xs", r.hit ? "text-frost" : "text-mist")}>
+                {t(`rule.${r.code}` as DictKey)}
+                {r.evidence && <span className="ml-1 text-faint">— {r.evidence}</span>}
+              </span>
+              <span
+                className={cn(
+                  "shrink-0 font-mono text-xs font-semibold tnum",
+                  r.hit ? "text-danger" : "text-faint",
+                )}
+              >
+                +{r.points}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
       {/* recommendation */}
       <Panel title={t("guard.recommendation")} icon={<ShieldCheck className="size-4" />}>
-        <p className={cn("rounded-xl border px-3 py-2.5 text-sm leading-relaxed", tone.border, tone.bg, tone.text)}>
-          {analysis.recommendation}
-        </p>
+        <div className="flex flex-col gap-3">
+          <p className={cn("rounded-xl border px-3 py-2.5 text-sm leading-relaxed", tone.border, tone.bg, tone.text)}>
+            {a.recommendation}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+                {t("cosign.requester")}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-mist">{a.summaryRequester}</p>
+            </div>
+            <div className="rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+                {t("member.guardian")}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-mist">{a.summaryGuardian}</p>
+            </div>
+          </div>
+        </div>
+      </Panel>
+
+      {/* kiểm toán */}
+      <Panel title={t("guard.audit")} icon={<ScrollText className="size-4" />}>
+        <dl className="grid gap-2 text-xs sm:grid-cols-2">
+          <AuditRow label={t("guard.auditModel")} value={a.audit.model} />
+          <AuditRow label={t("guard.auditPrompt")} value={a.audit.promptVersion} />
+          <AuditRow label={t("guard.auditLatency")} value={`${a.audit.latencyMs} ms`} />
+          <AuditRow
+            label={t("guard.auditDropped")}
+            value={`${a.audit.quoteGuard.dropped} / ${a.audit.quoteGuard.checked}`}
+          />
+        </dl>
       </Panel>
 
       {/* evidence */}
@@ -647,51 +778,223 @@ function GuardResult({
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-mist">
             <span className="flex items-center gap-1.5">
-              <Badge tone="neutral">{payout.evidenceKind}</Badge>
+              <Badge tone="neutral">{live.evidenceKind}</Badge>
             </span>
-            <span className={cn("font-semibold uppercase tracking-wide", statusTone[payout.status].text)}>
-              {payout.status}
+            <span className={cn("font-semibold uppercase tracking-wide", statusTone[live.status].text)}>
+              {t(`status.${live.status}` as DictKey)}
             </span>
           </div>
           <dl className="grid gap-2 text-xs">
             <div className="flex items-center justify-between gap-4">
               <dt className="text-faint">{t("guard.recipientName")}</dt>
-              <dd className="font-medium text-frost">{payout.recipientName}</dd>
+              <dd className="font-medium text-frost">{live.recipientName}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-faint">{t("guard.recipientAccount")}</dt>
               <dd className="flex items-center gap-1.5 font-medium text-frost tnum">
                 <Wallet className="size-3.5 text-faint" />
-                {maskAccount(payout.recipientAccount)}
+                {maskAccount(live.recipientAccount)}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-faint">{t("guard.bank")}</dt>
-              <dd className="font-medium text-frost">{payout.bank || "—"}</dd>
+              <dd className="font-medium text-frost">{live.bank || "—"}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-faint">{t("common.amount")}</dt>
-              <dd className="font-semibold text-frost tnum">{formatVND(payout.amount, { lang })}</dd>
+              <dd className="font-semibold text-frost tnum">{formatVND(live.amount, { lang })}</dd>
             </div>
           </dl>
-          {payout.evidenceText && (
+          {live.evidenceText && (
             <p className="rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2.5 text-xs leading-relaxed text-mist">
-              {payout.evidenceText}
+              {live.evidenceText}
             </p>
           )}
-          {payout.evidenceUrl && (
+          {live.evidenceUrl && (
             <a
-              href={payout.evidenceUrl}
+              href={live.evidenceUrl}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-2 break-all rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2.5 text-xs text-info hover:border-info/40"
             >
               <ExternalLink className="size-3.5 shrink-0" />
-              {payout.evidenceUrl}
+              {live.evidenceUrl}
             </a>
+          )}
+          {live.supplements && live.supplements.length > 0 && (
+            <div className="flex flex-col gap-2 rounded-xl border border-brand-500/25 bg-brand-500/5 px-3 py-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-brand-300">
+                {t("guard.addEvidence")}
+              </p>
+              {live.supplements.map((s, i) => (
+                <p key={i} className="text-xs leading-relaxed text-mist">
+                  <span className="text-faint">{formatDateTime(s.at, lang)} · </span>
+                  {s.text}
+                </p>
+              ))}
+            </div>
           )}
         </div>
       </Panel>
+
+      {/* thao tác của người tạo lệnh */}
+      {canAct && (
+        <Panel title={t("guard.addEvidence")} icon={<Fingerprint className="size-4" />} bodyClassName="px-5 py-4">
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-faint">
+                {t("guard.supplementsLeft", { n: left })}
+              </span>
+              <Textarea
+                placeholder={t("guard.supplementPlaceholder")}
+                value={supplement}
+                onChange={(e) => setSupplement(e.target.value)}
+                className="min-h-16"
+                disabled={!canSupplement}
+              />
+              {!canSupplement && live.status === "FROZEN" && (
+                <span className="text-[11px] text-warn">{t("guard.supplementLimit")}</span>
+              )}
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Button
+                variant="outline"
+                size="lg"
+                block
+                disabled={busy !== null}
+                loading={busy === "cancel"}
+                icon={<CircleX className="size-4" />}
+                onClick={() => act("cancel")}
+              >
+                {t("guard.cancelPayout")}
+              </Button>
+              <Button
+                size="lg"
+                block
+                disabled={!canSupplement || busy !== null || !supplement.trim()}
+                loading={busy === "supplement"}
+                icon={<Fingerprint className="size-4" />}
+                onClick={() => act("supplement")}
+              >
+                {t("guard.addEvidence")}
+              </Button>
+            </div>
+          </div>
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function DeviceAndScript({ analysis }: { analysis: RiskAnalysis }) {
+  const { t } = useApp();
+  return (
+    <Panel title={t("guard.layer0")} icon={<Cpu className="size-4" />}>
+      <div className="flex flex-col gap-4">
+        <div className="grid gap-2 sm:grid-cols-2">
+          {analysis.deviceSignals.map((d) => (
+            <div
+              key={d.code}
+              className={cn(
+                "flex items-center justify-between gap-2 rounded-xl border px-3 py-2",
+                d.active ? "border-danger/30 bg-danger/10" : "border-line/70 bg-ink-900/40",
+              )}
+            >
+              <span className="flex items-center gap-2 text-xs">
+                {d.active ? (
+                  <ShieldAlert className="size-3.5 text-danger" />
+                ) : (
+                  <ShieldCheck className="size-3.5 text-safe" />
+                )}
+                <span className={d.active ? "text-frost" : "text-mist"}>
+                  {d.code} · {t(`device.${d.code}` as DictKey)}
+                </span>
+              </span>
+              <span
+                className={cn(
+                  "font-mono text-xs font-semibold tnum",
+                  d.active ? "text-danger" : "text-faint",
+                )}
+              >
+                {d.active ? `+${d.points}` : "—"}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+              {t("guard.scamType")}
+            </p>
+            <p className="mt-1 text-sm font-medium text-frost">
+              {t(`scamType.${analysis.scamType}` as DictKey)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+              {t("guard.confidence")}
+            </p>
+            <p className="mt-1 text-sm font-medium text-frost">
+              {t(`confidence.${analysis.confidence}` as DictKey)}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
+              {t("guard.tactics")}
+            </p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {analysis.tactics.length ? (
+                analysis.tactics.map((x) => (
+                  <span
+                    key={x}
+                    className="inline-flex items-center gap-1 rounded-full border border-violet/30 bg-violet/12 px-2 py-0.5 text-[10px] font-semibold text-violet"
+                  >
+                    <Tag className="size-2.5" />
+                    {t(`tactic.${x}` as DictKey)}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-mist">—</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function RedFlagRow({ flag }: { flag: RedFlag }) {
+  const { t } = useApp();
+  return (
+    <li className="flex flex-col gap-1.5 rounded-xl border border-danger/25 bg-danger/8 px-3 py-2 text-xs leading-relaxed text-frost">
+      <span className="flex items-start gap-2">
+        <Ban className="mt-0.5 size-3.5 shrink-0 text-danger" />
+        <span className="flex flex-wrap items-center gap-1.5">
+          <Badge tone="danger">{flag.code}</Badge>
+          <span>{flag.why}</span>
+        </span>
+      </span>
+      {flag.quote && (
+        <span className="ml-5 border-l-2 border-danger/30 pl-2 italic text-mist">
+          <span className="mr-1 not-italic font-semibold uppercase tracking-wide text-faint">
+            {t("guard.quote")}:
+          </span>
+          “{flag.quote}”
+        </span>
+      )}
+    </li>
+  );
+}
+
+function AuditRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2">
+      <dt className="text-faint">{label}</dt>
+      <dd className="truncate font-mono text-xs text-frost tnum">{value}</dd>
     </div>
   );
 }

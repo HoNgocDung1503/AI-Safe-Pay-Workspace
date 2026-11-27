@@ -12,6 +12,7 @@ import {
   Coins,
   Crosshair,
   ExternalLink,
+  Fingerprint,
   Gauge,
   Hash,
   Landmark,
@@ -42,6 +43,7 @@ import {
 } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import {
+  formatDateTime,
   formatVND,
   maskAccount,
   payoutLevel,
@@ -62,6 +64,7 @@ const ERROR_KEYS: Record<string, DictKey> = {
   NOT_GUARDIAN: "cosign.notGuardian",
   SELF_COSIGN: "cosign.selfCosign",
   ALREADY_RESOLVED: "cosign.alreadyResolved",
+  BIOMETRIC_REQUIRED: "cosign.biometricRequired",
 };
 
 export default function CoSignPage() {
@@ -81,22 +84,16 @@ export default function CoSignPage() {
 
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [note, setNote] = React.useState("");
+  const [biometric, setBiometric] = React.useState(false);
   const [busy, setBusy] = React.useState<"approve" | "reject" | null>(null);
 
-  /* keep a valid selection as the queue changes */
-  React.useEffect(() => {
-    if (!queue.length) {
-      if (selectedId) setSelectedId(null);
-      return;
-    }
-    if (!selectedId || !queue.some((p) => p.id === selectedId)) {
-      setSelectedId(queue[0].id);
-    }
-  }, [queue, selectedId]);
-
-  const selected = queue.find((p) => p.id === selectedId) ?? null;
+  /* derive the active selection so it always stays valid as the queue changes */
+  const selected = queue.find((p) => p.id === selectedId) ?? queue[0] ?? null;
   const selfRequest = selected ? selected.memberId === currentMemberId : false;
   const canCoSign = Boolean(currentMember?.isGuardian) && !selfRequest;
+  const isRed = selected
+    ? selected.analysis?.level === "danger" || Boolean(selected.blockedRecipient)
+    : false;
 
   const decide = async (decision: "approve" | "reject") => {
     if (!selected) return;
@@ -111,9 +108,14 @@ export default function CoSignPage() {
           memberId: currentMemberId,
           decision,
           note: note.trim() || undefined,
+          biometric,
         }),
       });
-      const json = (await res.json()) as { error?: string; state?: AppState };
+      const json = (await res.json()) as {
+        error?: string;
+        state?: AppState;
+        payout?: PayoutRequest;
+      };
       if (json.state) applyState(json.state);
       if (!res.ok) {
         const key = ERROR_KEYS[json.error ?? ""] ?? "toast.error";
@@ -121,10 +123,13 @@ export default function CoSignPage() {
         return;
       }
       setNote("");
-      if (decision === "approve") {
-        toast(t("toast.payoutReleased"), "safe");
-      } else {
+      setBiometric(false);
+      if (decision === "reject") {
         toast(t("toast.payoutRejected"), "info");
+      } else if (json.payout?.status === "APPROVED_BY_GUARDIAN") {
+        toast(t("toast.cooldownStarted"), "warn");
+      } else {
+        toast(t("toast.payoutReleased"), "safe");
       }
     } catch {
       toast(t("toast.error"), "danger");
@@ -169,7 +174,7 @@ export default function CoSignPage() {
           {queue.length ? (
             <ul className="flex flex-col gap-2">
               {queue.map((p) => {
-                const active = p.id === selectedId;
+                const active = p.id === selected?.id;
                 const level = payoutLevel(p);
                 const tone = riskTone[level];
                 return (
@@ -179,6 +184,7 @@ export default function CoSignPage() {
                       onClick={() => {
                         setSelectedId(p.id);
                         setNote("");
+                        setBiometric(false);
                       }}
                       className={cn(
                         "ring-focus w-full rounded-xl border p-3 text-left transition-all duration-200",
@@ -225,6 +231,9 @@ export default function CoSignPage() {
               busy={busy}
               canCoSign={canCoSign}
               selfRequest={selfRequest}
+              isRed={isRed}
+              biometric={biometric}
+              onBiometric={setBiometric}
               onDecide={decide}
             />
           ) : (
@@ -263,13 +272,19 @@ export default function CoSignPage() {
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 truncate text-sm font-medium text-frost">
                       {p.recipientName}
-                      <Badge tone={rejected ? "danger" : "safe"}>{p.status}</Badge>
+                      <Badge
+                        tone={rejected ? "danger" : p.status === "APPROVED_BY_GUARDIAN" ? "brand" : "safe"}
+                      >
+                        {t(`status.${p.status}` as DictKey)}
+                      </Badge>
                     </p>
                     <p className="mt-0.5 flex items-center gap-1.5 text-xs text-faint">
                       <span className={cn("size-1.5 rounded-full", tone.dot)} />
-                      {cosign
-                        ? `${rejected ? t("cosign.rejectedBy") : t("cosign.approvedBy")} · ${relativeTime(cosign.at, lang)}`
-                        : relativeTime(p.createdAt, lang)}
+                      {p.status === "APPROVED_BY_GUARDIAN"
+                        ? t("cosign.waitingCooldown")
+                        : cosign
+                          ? `${rejected ? t("cosign.rejectedBy") : t("cosign.approvedBy")} · ${relativeTime(cosign.at, lang)}`
+                          : relativeTime(p.createdAt, lang)}
                     </p>
                   </div>
                   <span className="font-display text-sm font-semibold text-frost tnum">
@@ -298,6 +313,9 @@ function CoSignDetail({
   busy,
   canCoSign,
   selfRequest,
+  isRed,
+  biometric,
+  onBiometric,
   onDecide,
 }: {
   payout: PayoutRequest;
@@ -306,6 +324,9 @@ function CoSignDetail({
   busy: "approve" | "reject" | null;
   canCoSign: boolean;
   selfRequest: boolean;
+  isRed: boolean;
+  biometric: boolean;
+  onBiometric: (v: boolean) => void;
   onDecide: (d: "approve" | "reject") => void;
 }) {
   const { t, lang, state, currentMemberId } = useApp();
@@ -408,10 +429,18 @@ function CoSignDetail({
                   {localizedAnalysis.redFlags.map((f, i) => (
                     <li
                       key={i}
-                      className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger/8 px-3 py-2 text-xs leading-relaxed text-frost"
+                      className="flex flex-col gap-1 rounded-xl border border-danger/25 bg-danger/8 px-3 py-2 text-xs leading-relaxed text-frost"
                     >
-                      <Ban className="mt-0.5 size-3.5 shrink-0 text-danger" />
-                      <span>{f}</span>
+                      <span className="flex items-start gap-2">
+                        <Ban className="mt-0.5 size-3.5 shrink-0 text-danger" />
+                        <span className="font-semibold">{f.code}</span>
+                      </span>
+                      {f.why && <span className="pl-5 text-mist">{f.why}</span>}
+                      {f.quote && (
+                        <span className="ml-5 border-l-2 border-danger/40 pl-2 italic text-faint">
+                          &ldquo;{f.quote}&rdquo;
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -495,6 +524,21 @@ function CoSignDetail({
         </div>
       </Panel>
 
+      {/* red-level gate */}
+      {isRed && (
+        <Panel className="border-danger/40 bg-danger/5">
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-danger/40 bg-danger/10 text-danger">
+              <Fingerprint className="size-4" />
+            </span>
+            <div className="flex flex-col gap-1">
+              <p className="font-display text-sm font-bold text-danger">{t("cosign.redTitle")}</p>
+              <p className="text-xs leading-relaxed text-mist">{t("cosign.redHint")}</p>
+            </div>
+          </div>
+        </Panel>
+      )}
+
       {/* actions */}
       <Panel title={t("cosign.approve")} icon={<CheckCheck className="size-4" />} bodyClassName="px-5 py-4">
         <div className="flex flex-col gap-4">
@@ -522,6 +566,26 @@ function CoSignDetail({
             />
           </div>
 
+          {isRed && (
+            <label
+              className={cn(
+                "flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-xs transition-colors",
+                biometric ? "border-brand-500/50 bg-brand-500/10 text-frost" : "border-danger/30 bg-danger/8 text-mist",
+              )}
+            >
+              <input
+                type="checkbox"
+                checked={biometric}
+                onChange={(e) => onBiometric(e.target.checked)}
+                className="size-4 shrink-0 accent-brand-500"
+              />
+              <span className="flex items-center gap-2 font-medium">
+                <Fingerprint className={cn("size-4 shrink-0", biometric ? "text-brand-400" : "text-danger")} />
+                {t("cosign.biometric")}
+              </span>
+            </label>
+          )}
+
           <div className="flex flex-col gap-3 sm:flex-row">
             <Button
               variant="danger"
@@ -537,7 +601,7 @@ function CoSignDetail({
             <Button
               size="lg"
               block
-              disabled={!canCoSign || busy !== null}
+              disabled={!canCoSign || busy !== null || (isRed && !biometric)}
               loading={busy === "approve"}
               icon={busy === "approve" ? undefined : <ShieldCheck className="size-4" />}
               onClick={() => onDecide("approve")}
@@ -552,6 +616,30 @@ function CoSignDetail({
           </p>
         </div>
       </Panel>
+
+      {/* timeline */}
+      {payout.events.length > 0 && (
+        <Panel title={t("cosign.timeline")} icon={<Clock className="size-4" />}>
+          <ol className="relative flex flex-col gap-4 pl-5">
+            <span className="absolute bottom-1.5 left-[5px] top-1.5 w-px bg-line/70" aria-hidden />
+            {payout.events.map((e, i) => {
+              const last = i === payout.events.length - 1;
+              const tone = last ? "bg-brand-500 border-brand-500" : "bg-ink-800 border-line";
+              return (
+                <li key={i} className="relative">
+                  <span
+                    className={cn("absolute -left-5 top-1 size-2.5 rounded-full border-2 border-ink-900", tone)}
+                    aria-hidden
+                  />
+                  <p className="text-xs font-semibold text-frost">{t(`event.${e.type}` as DictKey)}</p>
+                  <p className="text-[11px] text-faint">{formatDateTime(e.at, lang)}</p>
+                  {e.note && <p className="mt-0.5 text-[11px] leading-relaxed text-mist">{e.note}</p>}
+                </li>
+              );
+            })}
+          </ol>
+        </Panel>
+      )}
     </div>
   );
 }

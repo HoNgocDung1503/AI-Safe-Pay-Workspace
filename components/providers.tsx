@@ -51,7 +51,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [lang, setLangState] = React.useState<Lang>("vi");
-  const [currentMemberId, setMemberState] = React.useState<string>("m_hung");
+  const [currentMemberId, setMemberState] = React.useState<string>("m_lan");
   const [toasts, setToasts] = React.useState<Toast[]>([]);
 
   /* hydrate persisted preferences */

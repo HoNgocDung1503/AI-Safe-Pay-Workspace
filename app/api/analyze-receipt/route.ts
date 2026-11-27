@@ -38,7 +38,7 @@ export async function POST(request: Request) {
   }
 
   const lang: Lang = input.lang ?? "vi";
-  const payerId = input.memberId ?? state.members[0]?.id ?? "m_hung";
+  const payerId = input.memberId ?? state.members[0]?.id ?? "m_lan";
 
   const { state: next } = await mutate((s) => {
     const category = s.budgets.find((b) => b.id === result.categoryId);

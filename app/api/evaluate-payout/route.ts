@@ -35,6 +35,12 @@ export async function POST(request: Request) {
   const now = new Date().toISOString();
 
   const { state: next, result } = await mutate((s) => {
+    const blocked = Boolean(
+      s.blocklist.some(
+        (b) => b && (input.recipientName.includes(b) || input.recipientAccount.includes(b)),
+      ),
+    );
+
     const payout: PayoutRequest = {
       id: uid("po"),
       memberId: input.memberId,
@@ -48,9 +54,20 @@ export async function POST(request: Request) {
       evidenceUrl: input.evidenceUrl,
       evidenceImage: input.evidenceImage,
       createdAt: now,
-      status: approved ? "SETTLED" : "FROZEN",
+      status: approved ? "PAID" : "FROZEN",
       analysis,
       cosigns: [],
+      supplements: [],
+      deviceSignals: input.deviceSignals,
+      blockedRecipient: blocked,
+      events: [
+        { at: now, type: "CREATED", actorId: input.memberId },
+        { at: now, type: "ANALYZED", note: `SCORE ${analysis.score}` },
+        approved
+          ? { at: now, type: "APPROVED_AUTO" }
+          : { at: now, type: "FROZEN" },
+        ...(approved ? [{ at: now, type: "RELEASED" as const }] : []),
+      ],
     };
     s.payouts.unshift(payout);
 

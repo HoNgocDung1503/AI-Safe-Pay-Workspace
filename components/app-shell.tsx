@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   LayoutDashboard,
+  ScrollText,
   ShieldCheck,
   Sparkles,
   Users,
@@ -32,6 +33,7 @@ const NAV: NavItem[] = [
   { href: "/copilot", key: "nav.copilot", icon: <Sparkles className="size-4" /> },
   { href: "/guard", key: "nav.guard", icon: <ShieldCheck className="size-4" /> },
   { href: "/cosign", key: "nav.cosign", icon: <Users className="size-4" /> },
+  { href: "/journal", key: "nav.journal", icon: <ScrollText className="size-4" /> },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

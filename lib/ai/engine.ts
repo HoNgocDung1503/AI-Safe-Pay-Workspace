@@ -9,12 +9,21 @@ import type {
 } from "@/lib/types";
 import { SAMPLE_PAYOUTS, SAMPLE_RECEIPTS } from "@/lib/data/seed";
 import { isGeminiConfigured, geminiAnalyzeReceipt, geminiEvaluatePayout, geminiPlanBudget } from "./gemini";
-import { analyzeReceiptHeuristic, evaluatePayoutHeuristic, planBudgetHeuristic } from "./heuristics";
+import {
+  analyzeReceiptHeuristic,
+  buildDegradedAnalysis,
+  evaluatePayoutHeuristic,
+  planBudgetHeuristic,
+} from "./heuristics";
+
+/** Ngân sách thời gian cho lớp AI ngữ cảnh (đặc tả Finance Guard). */
+export const AI_TIMEOUT_MS = 15_000;
 
 export function engineStatus() {
   return {
     gemini: isGeminiConfigured(),
     model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+    timeoutMs: AI_TIMEOUT_MS,
   };
 }
 
@@ -67,10 +76,16 @@ export async function evaluatePayout(
   }
 
   if (isGeminiConfigured()) {
+    const startedAt = Date.now();
     try {
-      return await withTimeout(geminiEvaluatePayout(merged, state), 30_000);
+      return await withTimeout(geminiEvaluatePayout(merged, state), AI_TIMEOUT_MS);
     } catch {
-      // fall through
+      // Hàng rào chống lỗi hạ tầng: model lỗi / quá hạn → mặc định mức Vàng,
+      // tuyệt đối không để lệnh chi tự động về Xanh.
+      return buildDegradedAnalysis(merged, state, {
+        model: process.env.GEMINI_MODEL ?? "gemini-2.5-flash",
+        latencyMs: Date.now() - startedAt,
+      });
     }
   }
   return evaluatePayoutHeuristic(merged, state);
