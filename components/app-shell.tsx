@@ -245,7 +245,7 @@ function RoleSwitcher() {
       </button>
 
       {open && (
-        <div className="panel absolute right-0 top-[calc(100%+8px)] z-50 w-72 animate-[fade-up_0.2s_ease] p-2 shadow-2xl shadow-black/50">
+        <div className="panel absolute right-0 top-[calc(100%+8px)] z-50 w-72 animate-[fade-up_0.2s_ease] p-2 shadow-[0_28px_60px_-26px_rgba(26,32,50,0.42),0_2px_6px_-2px_rgba(26,32,50,0.16)]">
           <p className="px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-faint">
             {t("shell.roleLabel")}
           </p>
@@ -307,7 +307,7 @@ function Toasts() {
         <div
           key={toast.id}
           className={cn(
-            "pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 shadow-2xl shadow-black/50 animate-[fade-up_0.25s_ease]",
+            "pointer-events-auto flex items-start gap-3 rounded-xl border px-4 py-3 shadow-[0_26px_56px_-24px_rgba(26,32,50,0.4),0_2px_6px_-2px_rgba(26,32,50,0.14)] animate-[fade-up_0.25s_ease]",
             tones[toast.tone] ?? tones.neutral,
           )}
         >

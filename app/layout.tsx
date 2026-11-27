@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import {
-  Plus_Jakarta_Sans,
+  Fraunces,
   Be_Vietnam_Pro,
   JetBrains_Mono,
 } from "next/font/google";
@@ -8,9 +8,9 @@ import "./globals.css";
 import { AppProvider } from "@/components/providers";
 import { AppShell } from "@/components/app-shell";
 
-const display = Plus_Jakarta_Sans({
+// Display: serif biên tập có cá tính (nhấn mạnh cảm giác "ấn phẩm bảo an")
+const display = Fraunces({
   subsets: ["latin", "vietnamese"],
-  weight: ["500", "600", "700", "800"],
   variable: "--ff-display",
   display: "swap",
 });
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#04070e",
+  themeColor: "#eee9db",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -46,7 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${display.variable} ${body.variable} ${mono.variable}`}
     >
       <body className="min-h-dvh">
-        <div className="vault-backdrop" aria-hidden />
+        <div className="paper-field" aria-hidden />
         <AppProvider>
           <AppShell>{children}</AppShell>
         </AppProvider>

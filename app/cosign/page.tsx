@@ -318,9 +318,10 @@ function CoSignDetail({
         title={t("cosign.requestAmount")}
         icon={<Coins className="size-4" />}
         action={
-          <Badge tone="warn" dot>
+          <span className="stamp text-[11px] text-warn">
+            <Snowflake className="size-3.5" />
             {t("guard.frozen")}
-          </Badge>
+          </span>
         }
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

@@ -1,54 +1,59 @@
 @import "tailwindcss";
 
 /* ============================================================
-   AI Safe-Pay Workspace — "Vault" design system
-   Deep-ink command center + mint signal + tabular mono figures
+   AI Safe-Pay Workspace — "Security Paper" design system
+   Giấy bảo an (ivory) · mực khắc (engraved ink) · hoa văn guilloché
+   Hướng: ấn phẩm bảo an / chứng chỉ / giấy tờ ngân hàng.
+   Tên token giữ nguyên để tương thích; giá trị đã đảo sang nền sáng.
    ============================================================ */
 
 @theme inline {
   /* type — wired from next/font in layout.tsx */
-  --font-display: var(--ff-display), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--ff-display), ui-serif, Georgia, "Times New Roman", serif;
   --font-sans: var(--ff-body), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--ff-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* ink scale (surfaces, from deepest to raised) */
-  --color-ink-950: #04070e;
-  --color-ink-900: #070c17;
-  --color-ink-850: #0a1120;
-  --color-ink-800: #0e1626;
-  --color-ink-750: #121c30;
-  --color-ink-700: #182339;
-  --color-ink-600: #223049;
-  --color-line: #1c273d;
-  --color-line-soft: #151f31;
+  /* paper ramp (bề mặt) — số càng lớn càng trũng/tối hơn nền giấy */
+  --color-ink-950: #eee9db; /* nền giấy trang */
+  --color-ink-900: #faf7f0; /* bề mặt nổi */
+  --color-ink-850: #fffefb; /* thẻ/panel */
+  --color-ink-800: #e9e3d3; /* vùng trũng (track, hover) */
+  --color-ink-750: #e0d8c6;
+  --color-ink-700: #d2c9b3;
+  --color-ink-600: #bdb298;
+  --color-line: #ded6c3;
+  --color-line-soft: #ebe6d7;
 
-  /* text */
-  --color-frost: #e9effb;
-  --color-mist: #8b9ab7;
-  --color-faint: #5a6a86;
+  /* mực chữ */
+  --color-frost: #1a2032; /* mực chính */
+  --color-mist: #565f78; /* mực phụ */
+  --color-faint: #797f94; /* mực mờ */
 
-  /* brand — mint signal */
-  --color-brand-300: #86f2d6;
-  --color-brand-400: #45e5b7;
-  --color-brand-500: #1fd39f;
-  --color-brand-600: #12a87c;
-  --color-brand-700: #0c7a5b;
+  /* brand — engraved green (mực xanh khắc) */
+  --color-brand-100: #e2f0e9;
+  --color-brand-200: #0a5741;
+  --color-brand-300: #0d6b50;
+  --color-brand-400: #0f7d5c;
+  --color-brand-500: #0c6047;
+  --color-brand-600: #084434;
+  --color-brand-700: #063025;
 
-  /* semantic signals */
-  --color-safe: #22d3a0;
-  --color-warn: #ffb020;
-  --color-danger: #ff4d6d;
-  --color-info: #5aa9ff;
-  --color-violet: #a78bfa;
+  /* tín hiệu ngữ nghĩa */
+  --color-safe: #0f8a63;
+  --color-warn: #a9690a;
+  --color-danger: #bf3a2b;
+  --color-info: #1c4f9c;
+  --color-violet: #6d4a93;
 
   /* motion */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-fade-up: fade-up 0.6s var(--ease-out-expo) both;
   --animate-fade-in: fade-in 0.5s ease both;
-  --animate-sweep: sweep 2.4s linear infinite;
-  --animate-pulse-ring: pulse-ring 2.4s ease-out infinite;
-  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-sweep: sweep 3s var(--ease-out-expo) infinite;
+  --animate-pulse-ring: pulse-ring 2.6s ease-out infinite;
+  --animate-shimmer: shimmer 1.8s linear infinite;
   --animate-float: float 7s ease-in-out infinite;
+  --animate-ink: ink 0.5s var(--ease-out-expo) both;
 }
 
 @keyframes fade-up {
@@ -59,15 +64,19 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+@keyframes ink {
+  from { opacity: 0; filter: blur(6px); }
+  to { opacity: 1; filter: blur(0); }
+}
 @keyframes sweep {
-  0% { transform: translateY(-100%); opacity: 0; }
-  12% { opacity: 1; }
-  88% { opacity: 1; }
-  100% { transform: translateY(100%); opacity: 0; }
+  0% { transform: translateY(-120%); opacity: 0; }
+  14% { opacity: 1; }
+  86% { opacity: 1; }
+  100% { transform: translateY(120%); opacity: 0; }
 }
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-brand-500) 45%, transparent); }
-  70% { box-shadow: 0 0 0 14px transparent; }
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-brand-500) 40%, transparent); }
+  70% { box-shadow: 0 0 0 12px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 @keyframes shimmer {
@@ -84,7 +93,7 @@
 
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light;
   }
   * {
     border-color: var(--color-line);
@@ -97,82 +106,123 @@
     text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: color-mix(in oklab, var(--color-brand-500) 42%, transparent);
-    color: #04070e;
+    background: color-mix(in oklab, var(--color-brand-500) 26%, transparent);
+    color: var(--color-frost);
   }
-  /* numbers read like a ledger everywhere */
+  /* số liệu đọc như sổ cái ở mọi nơi */
   .tnum,
   .font-mono {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
   }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar { width: 11px; height: 11px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb {
     background: var(--color-ink-700);
     border-radius: 9999px;
-    border: 2px solid var(--color-ink-950);
+    border: 3px solid var(--color-ink-950);
   }
   ::-webkit-scrollbar-thumb:hover { background: var(--color-ink-600); }
 }
 
 @layer components {
-  /* Atmosphere: layered radial glows + fine engineering grid + grain */
-  .vault-backdrop {
+  /* ----------------------------------------------------------------
+     Nền "giấy bảo an": vệt sáng intaglio + hoa văn guilloché + vân sợi
+     ---------------------------------------------------------------- */
+  .paper-field {
     position: fixed;
     inset: 0;
     z-index: -1;
     pointer-events: none;
     background:
-      radial-gradient(1000px 620px at 12% -8%, color-mix(in oklab, var(--color-brand-600) 26%, transparent), transparent 62%),
-      radial-gradient(900px 560px at 96% 4%, color-mix(in oklab, var(--color-info) 18%, transparent), transparent 60%),
-      radial-gradient(760px 520px at 78% 108%, color-mix(in oklab, var(--color-violet) 14%, transparent), transparent 62%);
+      radial-gradient(1200px 720px at 50% -14%, #ffffff 0%, transparent 58%),
+      radial-gradient(900px 620px at 100% 112%, color-mix(in oklab, var(--color-brand-600) 7%, transparent), transparent 62%),
+      var(--color-ink-950);
   }
-  .vault-backdrop::before {
+  /* hoa văn guilloché — giao thoa hai họ đường tròn (kiểu tiền/chứng chỉ) */
+  .paper-field::before {
     content: "";
     position: absolute;
     inset: 0;
     background-image:
-      linear-gradient(to right, color-mix(in oklab, #ffffff 4%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in oklab, #ffffff 4%, transparent) 1px, transparent 1px);
-    background-size: 46px 46px;
-    mask-image: radial-gradient(ellipse 120% 90% at 50% 0%, #000 30%, transparent 78%);
+      repeating-conic-gradient(from 12deg at 84% 6%, transparent 0 2.6deg, color-mix(in oklab, var(--color-brand-600) 30%, transparent) 2.6deg 2.95deg),
+      repeating-radial-gradient(circle at 84% 6%, transparent 0 22px, color-mix(in oklab, var(--color-brand-600) 24%, transparent) 22px 22.9px);
+    opacity: 0.3;
+    mask-image: radial-gradient(ellipse 62% 58% at 84% 6%, #000 0%, transparent 74%);
+    -webkit-mask-image: radial-gradient(ellipse 62% 58% at 84% 6%, #000 0%, transparent 74%);
   }
-  .vault-backdrop::after {
+  /* vân sợi giấy + đường kẻ khắc mảnh */
+  .paper-field::after {
     content: "";
     position: absolute;
     inset: 0;
-    opacity: 0.035;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-image:
+      repeating-linear-gradient(45deg, color-mix(in oklab, var(--color-frost) 5%, transparent) 0 0.5px, transparent 0.5px 7px),
+      linear-gradient(180deg, color-mix(in oklab, var(--color-frost) 4%, transparent), transparent 30%);
+    opacity: 0.6;
+    mask-image: linear-gradient(180deg, #000 0%, transparent 94%);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 94%);
   }
 
+  /* thẻ giấy in nổi — viền mảnh, bóng khô, highlight intaglio */
   .panel {
-    background:
-      linear-gradient(180deg, color-mix(in oklab, #ffffff 3.5%, var(--color-ink-850)), var(--color-ink-900));
+    background: linear-gradient(180deg, #ffffff, var(--color-ink-900));
     border: 1px solid var(--color-line);
-    border-radius: 1rem;
+    border-radius: 0.85rem;
     box-shadow:
-      0 1px 0 0 color-mix(in oklab, #ffffff 5%, transparent) inset,
-      0 24px 60px -34px rgba(0, 0, 0, 0.9);
+      0 1px 0 0 #ffffff inset,
+      0 1px 2px -1px color-mix(in oklab, var(--color-frost) 10%, transparent),
+      0 22px 44px -34px color-mix(in oklab, var(--color-frost) 55%, transparent);
   }
   .panel-flat {
     background: var(--color-ink-850);
     border: 1px solid var(--color-line);
-    border-radius: 1rem;
+    border-radius: 0.85rem;
   }
   .panel-glass {
-    background: color-mix(in oklab, var(--color-ink-900) 72%, transparent);
-    backdrop-filter: blur(14px) saturate(140%);
+    background: color-mix(in oklab, #ffffff 78%, transparent);
+    backdrop-filter: blur(12px) saturate(120%);
     border: 1px solid var(--color-line);
-    border-radius: 1rem;
+    border-radius: 0.85rem;
   }
   .hairline-t { border-top: 1px solid var(--color-line); }
+
+  /* quy tắc kép kiểu chứng chỉ/biểu mẫu in */
+  .rule-double {
+    border-top: 3px double var(--color-line);
+  }
+
+  /* con dấu bảo an — dùng cho trạng thái ĐÓNG BĂNG / TỪ CHỐI */
+  .stamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.18em 0.55em;
+    border: 2px solid currentColor;
+    border-radius: 0.3rem;
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    line-height: 1.1;
+    transform: rotate(-4deg);
+    box-shadow: 0 0 0 1px color-mix(in oklab, currentColor 18%, transparent) inset;
+  }
+
+  /* lưới sổ cái mờ cho các khối số liệu */
+  .ledger-grid {
+    background-image: repeating-linear-gradient(
+      180deg,
+      transparent 0 31px,
+      color-mix(in oklab, var(--color-line) 70%, transparent) 31px 32px
+    );
+  }
 
   .skeleton {
     background: linear-gradient(
       100deg,
       var(--color-ink-800) 30%,
-      var(--color-ink-700) 50%,
+      var(--color-ink-750) 50%,
       var(--color-ink-800) 70%
     );
     background-size: 220% 100%;
@@ -183,11 +233,11 @@
     position: absolute;
     left: 0;
     right: 0;
-    height: 40%;
+    height: 42%;
     background: linear-gradient(
       180deg,
       transparent,
-      color-mix(in oklab, var(--color-brand-400) 22%, transparent),
+      color-mix(in oklab, var(--color-brand-500) 16%, transparent),
       transparent
     );
     animation: var(--animate-sweep);
@@ -195,6 +245,7 @@
 
   .grid-noise-mask {
     mask-image: linear-gradient(180deg, #000 40%, transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 40%, transparent 100%);
   }
 
   .stagger > * { animation: var(--animate-fade-up); }
@@ -209,6 +260,8 @@
 
   .ring-focus:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px var(--color-ink-950), 0 0 0 4px color-mix(in oklab, var(--color-brand-500) 70%, transparent);
+    box-shadow:
+      0 0 0 2px var(--color-ink-950),
+      0 0 0 4px color-mix(in oklab, var(--color-brand-500) 65%, transparent);
   }
 }

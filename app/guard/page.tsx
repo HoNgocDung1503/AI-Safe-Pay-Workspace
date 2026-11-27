@@ -538,9 +538,16 @@ function GuardResult({
       >
         <div className="flex flex-col items-center gap-4">
           <RiskGauge score={analysis.score} level={analysis.level} label={t("guard.riskScore")} />
-          <Badge tone={approved ? "safe" : "danger"} dot>
-            {approved ? t("guard.approved") : t("guard.frozen")}
-          </Badge>
+          {approved ? (
+            <Badge tone="safe" dot>
+              {t("guard.approved")}
+            </Badge>
+          ) : (
+            <span className="stamp text-sm text-danger">
+              <Snowflake className="size-4" />
+              {t("guard.frozen")}
+            </span>
+          )}
 
           <p
             className={cn(

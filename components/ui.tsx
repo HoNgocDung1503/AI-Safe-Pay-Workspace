@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import type { RiskLevel } from "@/lib/types";
 
 /* ============================================================
-   "Vault" UI kit — dark command-centre primitives.
+   "Security Paper" UI kit — engraved-ink primitives on ivory stock.
+   Mọi màu đi qua token trong globals.css để theme đảo được 1 chỗ.
    ============================================================ */
 
 /* ----------------------------- Button ----------------------------- */
@@ -23,7 +24,7 @@ type ButtonSize = "sm" | "md" | "lg";
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary:
-    "bg-brand-500 text-ink-950 hover:bg-brand-400 border border-brand-400/40 shadow-[0_10px_30px_-12px] shadow-brand-500/60 font-semibold",
+    "bg-brand-500 text-ink-950 hover:bg-brand-600 border border-brand-400/40 shadow-[0_10px_30px_-12px] shadow-brand-500/60 font-semibold",
   outline:
     "bg-transparent text-frost border border-line hover:border-brand-500/50 hover:bg-brand-500/5",
   ghost: "bg-transparent text-mist hover:text-frost hover:bg-ink-800/70 border border-transparent",
@@ -342,9 +343,21 @@ export function Avatar({
   return (
     <span
       title={name}
-      style={{ width: size, height: size, borderColor: accent, color: accent }}
+      style={{
+        width: size,
+        height: size,
+        // accent là màu sáng (vàng/hồng/lục/tím) → chỉ dùng làm sắc độ nền+viền,
+        // còn chữ pha về mực đậm để giữ tương phản trên nền giấy.
+        ...(accent
+          ? {
+              background: `color-mix(in oklab, ${accent} 20%, #fffefb)`,
+              borderColor: `color-mix(in oklab, ${accent} 46%, var(--color-line))`,
+              color: `color-mix(in oklab, ${accent} 34%, #121a30)`,
+            }
+          : null),
+      }}
       className={cn(
-        "grid shrink-0 place-items-center rounded-full border bg-ink-850 font-display text-xs font-bold",
+        "grid shrink-0 place-items-center rounded-full border border-line bg-ink-850 font-display text-xs font-bold",
         className,
       )}
     >
