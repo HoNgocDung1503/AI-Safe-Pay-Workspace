@@ -1,26 +1,214 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* ============================================================
+   AI Safe-Pay Workspace — "Vault" design system
+   Deep-ink command center + mint signal + tabular mono figures
+   ============================================================ */
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* type — wired from next/font in layout.tsx */
+  --font-display: var(--ff-display), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--ff-body), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--ff-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* ink scale (surfaces, from deepest to raised) */
+  --color-ink-950: #04070e;
+  --color-ink-900: #070c17;
+  --color-ink-850: #0a1120;
+  --color-ink-800: #0e1626;
+  --color-ink-750: #121c30;
+  --color-ink-700: #182339;
+  --color-ink-600: #223049;
+  --color-line: #1c273d;
+  --color-line-soft: #151f31;
+
+  /* text */
+  --color-frost: #e9effb;
+  --color-mist: #8b9ab7;
+  --color-faint: #5a6a86;
+
+  /* brand — mint signal */
+  --color-brand-300: #86f2d6;
+  --color-brand-400: #45e5b7;
+  --color-brand-500: #1fd39f;
+  --color-brand-600: #12a87c;
+  --color-brand-700: #0c7a5b;
+
+  /* semantic signals */
+  --color-safe: #22d3a0;
+  --color-warn: #ffb020;
+  --color-danger: #ff4d6d;
+  --color-info: #5aa9ff;
+  --color-violet: #a78bfa;
+
+  /* motion */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-fade-up: fade-up 0.6s var(--ease-out-expo) both;
+  --animate-fade-in: fade-in 0.5s ease both;
+  --animate-sweep: sweep 2.4s linear infinite;
+  --animate-pulse-ring: pulse-ring 2.4s ease-out infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-float: float 7s ease-in-out infinite;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sweep {
+  0% { transform: translateY(-100%); opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { transform: translateY(100%); opacity: 0; }
+}
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-brand-500) 45%, transparent); }
+  70% { box-shadow: 0 0 0 14px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@keyframes shimmer {
+  0% { background-position: -180% 0; }
+  100% { background-position: 180% 0; }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes dash-draw {
+  from { stroke-dashoffset: var(--dash-len); }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
   }
+  * {
+    border-color: var(--color-line);
+  }
+  body {
+    background-color: var(--color-ink-950);
+    color: var(--color-frost);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--color-brand-500) 42%, transparent);
+    color: #04070e;
+  }
+  /* numbers read like a ledger everywhere */
+  .tnum,
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-ink-700);
+    border-radius: 9999px;
+    border: 2px solid var(--color-ink-950);
+  }
+  ::-webkit-scrollbar-thumb:hover { background: var(--color-ink-600); }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /* Atmosphere: layered radial glows + fine engineering grid + grain */
+  .vault-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(1000px 620px at 12% -8%, color-mix(in oklab, var(--color-brand-600) 26%, transparent), transparent 62%),
+      radial-gradient(900px 560px at 96% 4%, color-mix(in oklab, var(--color-info) 18%, transparent), transparent 60%),
+      radial-gradient(760px 520px at 78% 108%, color-mix(in oklab, var(--color-violet) 14%, transparent), transparent 62%);
+  }
+  .vault-backdrop::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, color-mix(in oklab, #ffffff 4%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, #ffffff 4%, transparent) 1px, transparent 1px);
+    background-size: 46px 46px;
+    mask-image: radial-gradient(ellipse 120% 90% at 50% 0%, #000 30%, transparent 78%);
+  }
+  .vault-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .panel {
+    background:
+      linear-gradient(180deg, color-mix(in oklab, #ffffff 3.5%, var(--color-ink-850)), var(--color-ink-900));
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    box-shadow:
+      0 1px 0 0 color-mix(in oklab, #ffffff 5%, transparent) inset,
+      0 24px 60px -34px rgba(0, 0, 0, 0.9);
+  }
+  .panel-flat {
+    background: var(--color-ink-850);
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+  }
+  .panel-glass {
+    background: color-mix(in oklab, var(--color-ink-900) 72%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+  }
+  .hairline-t { border-top: 1px solid var(--color-line); }
+
+  .skeleton {
+    background: linear-gradient(
+      100deg,
+      var(--color-ink-800) 30%,
+      var(--color-ink-700) 50%,
+      var(--color-ink-800) 70%
+    );
+    background-size: 220% 100%;
+    animation: var(--animate-shimmer);
+  }
+
+  .sweep-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 40%;
+    background: linear-gradient(
+      180deg,
+      transparent,
+      color-mix(in oklab, var(--color-brand-400) 22%, transparent),
+      transparent
+    );
+    animation: var(--animate-sweep);
+  }
+
+  .grid-noise-mask {
+    mask-image: linear-gradient(180deg, #000 40%, transparent 100%);
+  }
+
+  .stagger > * { animation: var(--animate-fade-up); }
+  .stagger > *:nth-child(1) { animation-delay: 0.02s; }
+  .stagger > *:nth-child(2) { animation-delay: 0.08s; }
+  .stagger > *:nth-child(3) { animation-delay: 0.14s; }
+  .stagger > *:nth-child(4) { animation-delay: 0.2s; }
+  .stagger > *:nth-child(5) { animation-delay: 0.26s; }
+  .stagger > *:nth-child(6) { animation-delay: 0.32s; }
+  .stagger > *:nth-child(7) { animation-delay: 0.38s; }
+  .stagger > *:nth-child(8) { animation-delay: 0.44s; }
+
+  .ring-focus:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--color-ink-950), 0 0 0 4px color-mix(in oklab, var(--color-brand-500) 70%, transparent);
+  }
 }

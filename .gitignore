@@ -32,6 +32,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# runtime data (local file-based state store)
+/.data/
 
 # vercel
 .vercel
