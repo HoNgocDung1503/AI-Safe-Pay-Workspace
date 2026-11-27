@@ -189,6 +189,7 @@ export interface BudgetPlanInput {
 }
 
 export interface CoSignInput {
+  lang?: Lang;
   payoutId: string;
   memberId: string;
   decision: "approve" | "reject";

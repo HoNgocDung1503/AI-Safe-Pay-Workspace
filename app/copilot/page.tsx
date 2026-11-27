@@ -27,6 +27,7 @@ import {
 import { CategoryIcon } from "@/components/category";
 import { cn } from "@/lib/utils";
 import { compactVND, formatVND } from "@/lib/format";
+import { localizedMemberName } from "@/lib/i18n";
 import { SAMPLE_RECEIPTS, type SampleReceipt } from "@/lib/data/seed";
 import type { AppState, BudgetPlan, ReceiptResult } from "@/lib/types";
 import type { DictKey } from "@/lib/i18n";
@@ -211,7 +212,7 @@ function BudgetPlanner() {
                 {t("copilot.planTotal")}
               </span>
               <span className="font-display text-xl font-bold text-frost tnum">
-                {formatVND(plan.total)}
+                {formatVND(plan.total, { lang })}
               </span>
             </div>
 
@@ -232,7 +233,7 @@ function BudgetPlanner() {
                       </div>
                       <div className="text-right">
                         <p className="font-mono text-sm font-semibold text-frost tnum">
-                          {formatVND(c.planned)}
+                          {formatVND(c.planned, { lang })}
                         </p>
                         <p className="font-mono text-[11px] text-faint tnum">{pct}%</p>
                       </div>
@@ -463,7 +464,7 @@ function ReceiptScanner() {
                   )}
                 >
                   <Avatar initials={m.initials} accent={m.accent} size={24} />
-                  {m.name}
+                  {localizedMemberName(m.name, lang)}
                   {active && <CircleCheck className="size-3.5 text-brand-400" />}
                 </button>
               );
@@ -545,26 +546,26 @@ function ReceiptScanner() {
                       <td className="px-3 py-2 text-frost">{it.name}</td>
                       <td className="px-3 py-2 text-right font-mono text-mist tnum">{it.qty}</td>
                       <td className="px-3 py-2 text-right font-mono text-mist tnum">
-                        {compactVND(it.unitPrice)}
+                        {compactVND(it.unitPrice, lang)}
                       </td>
                       <td className="px-3 py-2 text-right font-mono font-semibold text-frost tnum">
-                        {compactVND(it.amount)}
+                        {compactVND(it.amount, lang)}
                       </td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot className="bg-ink-900/50">
-                  <TotalRow label={t("copilot.subtotal")} value={result.subtotal} />
-                  {result.tax > 0 && <TotalRow label={t("copilot.tax")} value={result.tax} />}
+                  <TotalRow label={t("copilot.subtotal")} value={result.subtotal} lang={lang} />
+                  {result.tax > 0 && <TotalRow label={t("copilot.tax")} value={result.tax} lang={lang} />}
                   {result.serviceFee > 0 && (
-                    <TotalRow label={t("copilot.serviceFee")} value={result.serviceFee} />
+                    <TotalRow label={t("copilot.serviceFee")} value={result.serviceFee} lang={lang} />
                   )}
                   <tr className="border-t border-line">
                     <td className="px-3 py-2 font-semibold text-brand-300" colSpan={3}>
                       {t("copilot.total")}
                     </td>
                     <td className="px-3 py-2 text-right font-display text-base font-bold text-brand-300 tnum">
-                      {formatVND(result.total)}
+                      {formatVND(result.total, { lang })}
                     </td>
                   </tr>
                 </tfoot>
@@ -585,9 +586,11 @@ function ReceiptScanner() {
                       className="flex items-center gap-3 rounded-xl border border-line bg-ink-900/50 px-3 py-2"
                     >
                       <Avatar initials={m.initials} accent={m.accent} size={30} />
-                      <span className="flex-1 text-sm text-frost">{m.name}</span>
+                      <span className="flex-1 text-sm text-frost">
+                        {localizedMemberName(m.name, lang)}
+                      </span>
                       <span className="font-mono text-sm font-semibold text-brand-300 tnum">
-                        {formatVND(s.share)}
+                        {formatVND(s.share, { lang })}
                       </span>
                     </li>
                   );
@@ -615,13 +618,13 @@ function ReceiptScanner() {
   );
 }
 
-function TotalRow({ label, value }: { label: string; value: number }) {
+function TotalRow({ label, value, lang }: { label: string; value: number; lang: "vi" | "en" }) {
   return (
     <tr className="border-t border-line/60">
       <td className="px-3 py-2 text-mist" colSpan={3}>
         {label}
       </td>
-      <td className="px-3 py-2 text-right font-mono text-mist tnum">{formatVND(value)}</td>
+      <td className="px-3 py-2 text-right font-mono text-mist tnum">{formatVND(value, { lang })}</td>
     </tr>
   );
 }

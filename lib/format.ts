@@ -9,14 +9,17 @@ import type {
 const VI_LOCALE = "vi-VN";
 
 /** Format VND currency, e.g. 1250000 -> "1.250.000 ₫" */
-export function formatVND(amount: number, opts?: { compact?: boolean; sign?: boolean }) {
+export function formatVND(
+  amount: number,
+  opts?: { compact?: boolean; sign?: boolean; lang?: Lang },
+) {
   const sign = opts?.sign && amount > 0 ? "+" : "";
   if (opts?.compact) {
-    return sign + compactVND(amount);
+    return sign + compactVND(amount, opts.lang);
   }
   return (
     sign +
-    new Intl.NumberFormat(VI_LOCALE, {
+    new Intl.NumberFormat(opts?.lang === "en" ? "en-US" : VI_LOCALE, {
       style: "currency",
       currency: "VND",
       maximumFractionDigits: 0,
@@ -24,11 +27,11 @@ export function formatVND(amount: number, opts?: { compact?: boolean; sign?: boo
   );
 }
 
-export function compactVND(amount: number) {
+export function compactVND(amount: number, lang: Lang = "vi") {
   const abs = Math.abs(amount);
-  if (abs >= 1_000_000_000) return `${trim(amount / 1_000_000_000)} tỷ`;
-  if (abs >= 1_000_000) return `${trim(amount / 1_000_000)} tr`;
-  if (abs >= 1_000) return `${trim(amount / 1_000)}k`;
+  if (abs >= 1_000_000_000) return `${trim(amount / 1_000_000_000)} ${lang === "vi" ? "tỷ" : "B"}`;
+  if (abs >= 1_000_000) return `${trim(amount / 1_000_000)} ${lang === "vi" ? "tr" : "M"}`;
+  if (abs >= 1_000) return `${trim(amount / 1_000)}${lang === "vi" ? "k" : "K"}`;
   return `${amount}`;
 }
 
@@ -36,8 +39,8 @@ function trim(n: number) {
   return Number(n.toFixed(1)).toString();
 }
 
-export function formatNumber(n: number) {
-  return new Intl.NumberFormat(VI_LOCALE).format(n);
+export function formatNumber(n: number, lang: Lang = "vi") {
+  return new Intl.NumberFormat(lang === "vi" ? VI_LOCALE : "en-US").format(n);
 }
 
 export function formatPercent(n: number, digits = 0) {

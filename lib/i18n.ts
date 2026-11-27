@@ -9,6 +9,18 @@ const vi = {
   /* ---------- brand & shell ---------- */
   "app.name": "AI Safe-Pay Workspace",
   "app.tagline": "Quỹ chung an toàn, có AI canh gác",
+  "fund.familyName": "Quỹ Gia đình — Nhà mình",
+  "member.guardian": "Thành viên quản trị",
+  "member.cosigner": "Có quyền đồng duyệt",
+  "member.member": "Thành viên",
+  "member.parent": "Phụ huynh",
+  "member.child": "Con",
+  "category.food": "Ăn uống",
+  "category.bills": "Hóa đơn nhà",
+  "category.travel": "Di chuyển",
+  "category.health": "Y tế & Sức khỏe",
+  "category.shopping": "Mua sắm",
+  "category.fun": "Du lịch & Giải trí",
   "nav.dashboard": "Tổng quan",
   "nav.copilot": "Copilot tài chính",
   "nav.guard": "Safe-Pay Guard",
@@ -187,6 +199,18 @@ export type DictKey = keyof typeof vi;
 const en: Record<DictKey, string> = {
   "app.name": "AI Safe-Pay Workspace",
   "app.tagline": "A shared fund that AI watches over",
+  "fund.familyName": "Family Fund — Our Home",
+  "member.guardian": "Guardian",
+  "member.cosigner": "Co-signer",
+  "member.member": "Member",
+  "member.parent": "Parent",
+  "member.child": "Child",
+  "category.food": "Food & Dining",
+  "category.bills": "Household bills",
+  "category.travel": "Transport",
+  "category.health": "Health & wellness",
+  "category.shopping": "Shopping",
+  "category.fun": "Travel & leisure",
   "nav.dashboard": "Dashboard",
   "nav.copilot": "Financial Copilot",
   "nav.guard": "Safe-Pay Guard",
@@ -357,6 +381,38 @@ const en: Record<DictKey, string> = {
 export const dictionaries: Record<Lang, Record<DictKey, string>> = { vi, en };
 
 export type T = (key: DictKey, vars?: Record<string, string | number>) => string;
+
+const CATEGORY_KEYS: Record<string, DictKey> = {
+  cat_food: "category.food",
+  cat_bills: "category.bills",
+  cat_travel: "category.travel",
+  cat_health: "category.health",
+  cat_shop: "category.shopping",
+  cat_fun: "category.fun",
+};
+
+export function localizedCategoryName(id: string, fallback: string, lang: Lang) {
+  const key = CATEGORY_KEYS[id];
+  return lang === "en" && key ? dictionaries.en[key] : fallback;
+}
+
+export function localizedFundName(id: string, fallback: string, lang: Lang) {
+  return lang === "en" && id === "fund_family"
+    ? dictionaries.en["fund.familyName"]
+    : fallback;
+}
+
+const DEMO_MEMBER_NAMES_EN: Record<string, string> = {
+  "Bố Hùng": "Dad Hùng",
+  "Mẹ Mai": "Mom Mai",
+  "Con Minh Anh": "Minh Anh",
+  "Bà ngoại Thu": "Grandma Thu",
+};
+
+export function localizedMemberName(name: string | undefined, lang: Lang) {
+  if (!name || lang !== "en") return name;
+  return DEMO_MEMBER_NAMES_EN[name] ?? name;
+}
 
 export function makeT(lang: Lang): T {
   const table = dictionaries[lang] ?? dictionaries.vi;

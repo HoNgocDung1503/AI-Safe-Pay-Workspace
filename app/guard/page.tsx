@@ -31,6 +31,7 @@ import {
   WandSparkles,
 } from "lucide-react";
 import { useApp } from "@/components/providers";
+import { localizedMemberName } from "@/lib/i18n";
 import {
   Avatar,
   Badge,
@@ -232,7 +233,7 @@ export default function GuardPage() {
                     />
                   </div>
                   {Number(form.amount) > 0 && (
-                    <span className="text-xs text-brand-300">{formatVND(Number(form.amount))}</span>
+                    <span className="text-xs text-brand-300">{formatVND(Number(form.amount), { lang })}</span>
                   )}
                 </Field>
 
@@ -252,7 +253,7 @@ export default function GuardPage() {
                   <div className="relative">
                     <UserRoundCheck className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
                     <Input
-                      placeholder="Nguyễn Văn A"
+                      placeholder={lang === "vi" ? "Nguyễn Văn A" : "Alex Morgan"}
                       value={form.recipientName}
                       onChange={(e) => set("recipientName", e.target.value)}
                       className="pl-9"
@@ -391,7 +392,7 @@ export default function GuardPage() {
                         )}
                       >
                         <span className="flex items-center justify-between gap-4 text-[10px] font-semibold uppercase tracking-wide text-faint">
-                          <span>{m.name}</span>
+                          <span>{localizedMemberName(m.name, lang)}</span>
                           <span>{m.time}</span>
                         </span>
                         <span className="leading-relaxed">{m.text}</span>
@@ -457,7 +458,7 @@ export default function GuardPage() {
                     <span className="text-xs font-semibold leading-snug text-frost">
                       {lang === "vi" ? s.labelVi : s.labelEn}
                     </span>
-                    <span className="text-[11px] text-mist tnum">{formatVND(s.amount, { compact: true })}</span>
+                    <span className="text-[11px] text-mist tnum">{formatVND(s.amount, { compact: true, lang })}</span>
                   </button>
                 );
               })}
@@ -471,6 +472,7 @@ export default function GuardPage() {
             <GuardResult
               analysis={result.analysis}
               payout={result.payout}
+              lang={lang}
               onReset={newRequest}
             />
           ) : (
@@ -513,10 +515,12 @@ export default function GuardPage() {
 function GuardResult({
   analysis,
   payout,
+  lang,
   onReset,
 }: {
   analysis: RiskAnalysis;
   payout: PayoutRequest;
+  lang: "vi" | "en";
   onReset: () => void;
 }) {
   const { t, state } = useApp();
@@ -567,8 +571,13 @@ function GuardResult({
 
           <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2.5">
             <span className="flex items-center gap-2 text-xs text-mist">
-              <Avatar name={member?.name} initials={member?.initials} accent={member?.accent} size={26} />
-              {member?.name ?? "—"}
+              <Avatar
+                name={localizedMemberName(member?.name, lang)}
+                initials={member?.initials}
+                accent={member?.accent}
+                size={26}
+              />
+              {localizedMemberName(member?.name, lang) ?? "—"}
             </span>
             <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-faint">
               <WandSparkles className="size-3.5" />
@@ -662,7 +671,7 @@ function GuardResult({
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-faint">{t("common.amount")}</dt>
-              <dd className="font-semibold text-frost tnum">{formatVND(payout.amount)}</dd>
+              <dd className="font-semibold text-frost tnum">{formatVND(payout.amount, { lang })}</dd>
             </div>
           </dl>
           {payout.evidenceText && (

@@ -144,6 +144,16 @@ export const TRANSACTIONS: Transaction[] = [
   },
 ];
 
+export const TRANSACTION_DESCRIPTIONS_EN: Record<string, string> = {
+  tx_1: "November fund contribution — Hùng",
+  tx_2: "November fund contribution — Mai",
+  tx_3: "Weekend groceries — Co.opmart",
+  tx_4: "November electricity and water bills",
+  tx_5: "Fuel and school rides for the week",
+  tx_6: "Household supplies — Shopee",
+  tx_7: "Blood pressure medication — An Khang Pharmacy",
+};
+
 export const PAYOUTS: PayoutRequest[] = [
   {
     id: "po_demo_1",

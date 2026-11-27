@@ -58,7 +58,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     try {
       const l = window.localStorage.getItem(LS_LANG);
-      if (l === "vi" || l === "en") setLangState(l);
+      if (l === "vi" || l === "en") {
+        setLangState(l);
+        document.documentElement.lang = l;
+      }
       const m = window.localStorage.getItem(LS_MEMBER);
       if (m) setMemberState(m);
     } catch {

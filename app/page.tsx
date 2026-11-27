@@ -32,6 +32,12 @@ import {
   Stat,
 } from "@/components/ui";
 import { CategoryIcon } from "@/components/category";
+import {
+  localizedCategoryName,
+  localizedFundName,
+  localizedMemberName,
+} from "@/lib/i18n";
+import { TRANSACTION_DESCRIPTIONS_EN } from "@/lib/data/seed";
 import { cn } from "@/lib/utils";
 import {
   budgetTone,
@@ -97,7 +103,7 @@ export default function DashboardPage() {
         <div>
           <div className="mb-2 flex items-center gap-2">
             <Badge tone="brand" dot>
-              {fund.name}
+              {localizedFundName(fund.id, fund.name, lang)}
             </Badge>
           </div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-frost lg:text-3xl">
@@ -121,21 +127,21 @@ export default function DashboardPage() {
       <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={t("dash.balance")}
-          value={formatVND(fund.balance)}
+          value={formatVND(fund.balance, { lang })}
           hint={`${health}% ${t("dash.monthlyTarget").toLowerCase()}`}
           icon={<Vault className="size-4" />}
           tone="brand"
         />
         <Stat
           label={t("dash.releasedThisMonth")}
-          value={formatVND(spentThisMonth)}
-          hint={`${t("dash.monthlyTarget")}: ${compactVND(fund.monthlyTarget)}`}
+          value={formatVND(spentThisMonth, { lang })}
+          hint={`${t("dash.monthlyTarget")}: ${compactVND(fund.monthlyTarget, lang)}`}
           icon={<TrendingUp className="size-4" />}
           tone="info"
         />
         <Stat
           label={t("dash.contributions")}
-          value={formatVND(contributed)}
+          value={formatVND(contributed, { lang })}
           hint={`${members.length} ${lang === "vi" ? "thành viên" : "members"}`}
           icon={<PiggyBank className="size-4" />}
           tone="safe"
@@ -175,12 +181,14 @@ export default function DashboardPage() {
                         <span className="grid size-8 place-items-center rounded-lg border border-line bg-ink-800/70 text-mist">
                           <CategoryIcon name={b.icon} className="size-4" />
                         </span>
-                        <span className="text-sm font-semibold text-frost">{b.name}</span>
+                        <span className="text-sm font-semibold text-frost">
+                          {localizedCategoryName(b.id, b.name, lang)}
+                        </span>
                       </div>
                       <div className="flex items-center gap-2 text-xs">
                         <span className="font-mono text-mist tnum">
-                          {compactVND(b.spent)}
-                          <span className="text-faint"> / {compactVND(b.planned)}</span>
+                          {compactVND(b.spent, lang)}
+                          <span className="text-faint"> / {compactVND(b.planned, lang)}</span>
                         </span>
                         <span
                           className={cn(
@@ -240,9 +248,13 @@ export default function DashboardPage() {
                       )}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm text-frost">{tx.description}</p>
+                      <p className="truncate text-sm text-frost">
+                        {lang === "en"
+                          ? TRANSACTION_DESCRIPTIONS_EN[tx.id] ?? tx.description
+                          : tx.description}
+                      </p>
                       <p className="text-[11px] text-faint">
-                        {member?.name ?? "—"} · {relativeTime(tx.createdAt, lang)}
+                        {localizedMemberName(member?.name, lang) ?? "—"} · {relativeTime(tx.createdAt, lang)}
                       </p>
                     </div>
                     <span
@@ -252,7 +264,7 @@ export default function DashboardPage() {
                       )}
                     >
                       {inflow ? "+" : "−"}
-                      {compactVND(tx.amount)}
+                      {compactVND(tx.amount, lang)}
                     </span>
                   </li>
                 );
@@ -334,10 +346,10 @@ export default function DashboardPage() {
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-frost">
-                            {formatVND(p.amount)} → {p.recipientName}
+                            {formatVND(p.amount, { lang })} → {p.recipientName}
                           </p>
                           <p className="truncate text-[11px] text-mist">
-                            {requester?.name} · {p.bank}
+                            {localizedMemberName(requester?.name, lang)} · {p.bank}
                           </p>
                         </div>
                         <ArrowRight className="size-4 shrink-0 text-warn" />
@@ -368,11 +380,18 @@ export default function DashboardPage() {
                           : "border-line hover:border-ink-600 hover:bg-ink-800/50",
                       )}
                     >
-                      <Avatar initials={m.initials} accent={m.accent} name={m.name} size={34} />
+                      <Avatar
+                        initials={m.initials}
+                        accent={m.accent}
+                        name={localizedMemberName(m.name, lang)}
+                        size={34}
+                      />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-frost">{m.name}</p>
+                        <p className="truncate text-sm font-semibold text-frost">
+                          {localizedMemberName(m.name, lang)}
+                        </p>
                         <p className="truncate text-[11px] text-faint">
-                          {formatVND(m.contributed, { compact: true })}
+                          {formatVND(m.contributed, { compact: true, lang })}
                         </p>
                       </div>
                       {m.isGuardian ? (
@@ -447,7 +466,7 @@ export default function DashboardPage() {
                 <span className={cn("size-2.5 shrink-0 rounded-full", RISK_META[lvl].bar)} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-frost">
-                    {p.recipientName} · <span className="font-mono tnum">{formatVND(p.amount)}</span>
+                    {p.recipientName} · <span className="font-mono tnum">{formatVND(p.amount, { lang })}</span>
                   </p>
                   <p className="truncate text-[11px] text-faint">
                     {p.bank} · {relativeTime(p.createdAt, lang)}

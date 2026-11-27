@@ -27,6 +27,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { useApp } from "@/components/providers";
+import { evaluatePayoutHeuristic } from "@/lib/ai/heuristics";
+import { localizedMemberName } from "@/lib/i18n";
 import {
   Avatar,
   Badge,
@@ -63,7 +65,7 @@ const ERROR_KEYS: Record<string, DictKey> = {
 };
 
 export default function CoSignPage() {
-  const { state, t, currentMemberId, currentMember, applyState, toast, loading } = useApp();
+  const { state, t, lang, currentMemberId, currentMember, applyState, toast, loading } = useApp();
 
   const queue = React.useMemo(
     () => (state?.payouts ?? []).filter((p) => p.status === "FROZEN"),
@@ -104,6 +106,7 @@ export default function CoSignPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          lang,
           payoutId: selected.id,
           memberId: currentMemberId,
           decision,
@@ -186,7 +189,7 @@ export default function CoSignPage() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-display text-sm font-bold text-frost tnum">
-                          {formatVND(p.amount, { compact: true })}
+                          {formatVND(p.amount, { compact: true, lang })}
                         </span>
                         <span className={cn("flex items-center gap-1.5 text-[11px] font-semibold", tone.text)}>
                           <span className={cn("size-2 rounded-full", tone.dot)} />
@@ -196,7 +199,7 @@ export default function CoSignPage() {
                       <p className="mt-1 truncate text-xs font-medium text-mist">{p.recipientName}</p>
                       <p className="mt-0.5 flex items-center gap-1 text-[11px] text-faint">
                         <Clock className="size-3" />
-                        {relativeTime(p.createdAt)}
+                        {relativeTime(p.createdAt, lang)}
                       </p>
                     </button>
                   </li>
@@ -265,12 +268,12 @@ export default function CoSignPage() {
                     <p className="mt-0.5 flex items-center gap-1.5 text-xs text-faint">
                       <span className={cn("size-1.5 rounded-full", tone.dot)} />
                       {cosign
-                        ? `${rejected ? t("cosign.rejectedBy") : t("cosign.approvedBy")} · ${relativeTime(cosign.at)}`
-                        : relativeTime(p.createdAt)}
+                        ? `${rejected ? t("cosign.rejectedBy") : t("cosign.approvedBy")} · ${relativeTime(cosign.at, lang)}`
+                        : relativeTime(p.createdAt, lang)}
                     </p>
                   </div>
                   <span className="font-display text-sm font-semibold text-frost tnum">
-                    {formatVND(p.amount, { compact: true })}
+                    {formatVND(p.amount, { compact: true, lang })}
                   </span>
                 </li>
               );
@@ -305,10 +308,28 @@ function CoSignDetail({
   selfRequest: boolean;
   onDecide: (d: "approve" | "reject") => void;
 }) {
-  const { t, state, currentMemberId } = useApp();
+  const { t, lang, state, currentMemberId } = useApp();
   const members = state?.members ?? [];
   const requester = members.find((m) => m.id === payout.memberId);
   const analysis = payout.analysis;
+  const localizedAnalysis = React.useMemo(() => {
+    if (!analysis || analysis.engine !== "heuristic" || !state) return analysis;
+    return evaluatePayoutHeuristic(
+      {
+        lang,
+        memberId: payout.memberId,
+        amount: payout.amount,
+        recipientName: payout.recipientName,
+        recipientAccount: payout.recipientAccount,
+        bank: payout.bank,
+        reason: payout.reason,
+        evidenceKind: payout.evidenceKind,
+        evidenceText: payout.evidenceText,
+        evidenceUrl: payout.evidenceUrl,
+      },
+      state,
+    );
+  }, [analysis, lang, payout, state]);
   const level = payoutLevel(payout);
   const tone = riskTone[level];
 
@@ -327,16 +348,16 @@ function CoSignDetail({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className={cn("font-display text-3xl font-extrabold tracking-tight tnum", tone.text)}>
-              {formatVND(payout.amount)}
+              {formatVND(payout.amount, { lang })}
             </p>
             <p className="mt-1 flex items-center gap-1.5 text-xs text-mist">
               <Clock className="size-3.5" />
-              {relativeTime(payout.createdAt)}
+              {relativeTime(payout.createdAt, lang)}
             </p>
           </div>
-          {analysis && (
+          {localizedAnalysis && (
             <div className="flex items-center gap-4">
-              <RiskGauge score={analysis.score} level={analysis.level} size={112} label={t("guard.riskScore")} />
+              <RiskGauge score={localizedAnalysis.score} level={localizedAnalysis.level} size={112} label={t("guard.riskScore")} />
             </div>
           )}
         </div>
@@ -344,8 +365,13 @@ function CoSignDetail({
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <InfoRow icon={<UserRoundCheck className="size-4" />} label={t("cosign.requester")}>
             <span className="flex items-center gap-2">
-              <Avatar name={requester?.name} initials={requester?.initials} accent={requester?.accent} size={24} />
-              {requester?.name ?? "—"}
+              <Avatar
+                name={localizedMemberName(requester?.name, lang)}
+                initials={requester?.initials}
+                accent={requester?.accent}
+                size={24}
+              />
+              {localizedMemberName(requester?.name, lang) ?? "—"}
             </span>
           </InfoRow>
           <InfoRow icon={<Landmark className="size-4" />} label={t("cosign.recipient")}>
@@ -366,20 +392,20 @@ function CoSignDetail({
       </Panel>
 
       {/* AI risk summary */}
-      {analysis && (
+      {localizedAnalysis && (
         <Panel title={t("cosign.summary")} icon={<Siren className="size-4" />}>
           <div className="flex flex-col gap-4">
             <p className={cn("rounded-xl border px-3 py-2.5 text-sm leading-relaxed", tone.border, tone.bg, tone.text)}>
-              {analysis.summary}
+              {localizedAnalysis.summary}
             </p>
 
-            {analysis.redFlags.length > 0 && (
+            {localizedAnalysis.redFlags.length > 0 && (
               <div className="flex flex-col gap-2">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
                   {t("guard.redFlags")}
                 </p>
                 <ul className="flex flex-col gap-1.5">
-                  {analysis.redFlags.map((f, i) => (
+                  {localizedAnalysis.redFlags.map((f, i) => (
                     <li
                       key={i}
                       className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger/8 px-3 py-2 text-xs leading-relaxed text-frost"
@@ -393,7 +419,7 @@ function CoSignDetail({
             )}
 
             <div className="flex flex-col gap-3">
-              {analysis.checks.map((check) => (
+              {localizedAnalysis.checks.map((check) => (
                 <div key={check.key} className="rounded-xl border border-line/70 bg-ink-900/40 p-3">
                   <div className="flex items-center justify-between gap-3">
                     <span className="flex items-center gap-2 text-xs font-semibold text-frost">
@@ -426,12 +452,12 @@ function CoSignDetail({
               ))}
             </div>
 
-            {analysis.recommendation && (
+            {localizedAnalysis.recommendation && (
               <div className="rounded-xl border border-line/70 bg-ink-900/40 px-3 py-2.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-faint">
                   {t("guard.recommendation")}
                 </p>
-                <p className="mt-1 text-sm leading-relaxed text-mist">{analysis.recommendation}</p>
+                <p className="mt-1 text-sm leading-relaxed text-mist">{localizedAnalysis.recommendation}</p>
               </div>
             )}
           </div>
@@ -443,10 +469,10 @@ function CoSignDetail({
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             <Badge tone="neutral">{payout.evidenceKind}</Badge>
-            {analysis && (
+            {localizedAnalysis && (
               <Badge tone="violet">
                 <Gauge className="size-3" />
-                {analysis.engine === "gemini" ? "Gemini" : "Heuristic"}
+                {localizedAnalysis.engine === "gemini" ? "Gemini" : "Heuristic"}
               </Badge>
             )}
           </div>

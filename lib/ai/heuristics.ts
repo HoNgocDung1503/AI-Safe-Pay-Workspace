@@ -316,7 +316,7 @@ export function evaluatePayoutHeuristic(
     contextFlags.push(
       lang === "vi"
         ? `${g.vi} (từ khoá: ${g.hits.map((h) => `"${h}"`).join(", ")})`
-        : `${g.en} (keywords: ${g.hits.map((h) => `"${h}"`).join(", ")})`,
+        : g.en,
     );
   }
   const urls = extractUrls([input.evidenceUrl, input.evidenceText].filter(Boolean).join(" "));

@@ -209,7 +209,7 @@ export async function geminiEvaluatePayout(
   const system =
     lang === "vi"
       ? "Bạn là AI Agent chống lừa đảo (Scam Guard) của AI Safe-Pay Workspace. Bạn phân tích lệnh chi tiền từ quỹ chung trước khi tiền rời quỹ. Bạn chạy 3 lớp: (1) hành vi & định mức, (2) ngữ cảnh & thao túng tâm lý, (3) chấm điểm rủi ro. Trả về JSON đúng schema, nội dung giải thích bằng tiếng Việt, tuyệt đối không suy diễn ngoài dữ liệu được cung cấp."
-      : "You are the Scam Guard AI Agent of AI Safe-Pay Workspace. You analyse payout requests before money leaves the shared fund. You run 3 layers: (1) behaviour & allowance, (2) context & social engineering, (3) risk scoring. Return JSON per schema, in English, and never invent facts beyond the provided input.";
+      : "You are the Scam Guard AI Agent of AI Safe-Pay Workspace. You analyse payout requests before money leaves the shared fund. You run 3 layers: (1) behaviour & allowance, (2) context & social engineering, (3) risk scoring. Return JSON per schema. Write every generated explanation, red flag, recommendation, and finding in English, even when the source evidence is Vietnamese. Keep quoted source evidence verbatim and never invent facts.";
 
   const prompt =
     lang === "vi"

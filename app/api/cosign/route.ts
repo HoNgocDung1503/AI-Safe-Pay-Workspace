@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "BAD_REQUEST" }, { status: 400 });
   }
 
-  const lang: Lang = "vi";
+  const lang: Lang = input.lang ?? "vi";
 
   const { state, result } = await mutate<CosignResult>((s) => {
     const payout = s.payouts.find((p) => p.id === input.payoutId);

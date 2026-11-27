@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/components/providers";
+import { localizedMemberName } from "@/lib/i18n";
 import { Avatar, Segmented } from "@/components/ui";
 import type { DictKey } from "@/lib/i18n";
 import type { Lang } from "@/lib/types";
@@ -202,7 +203,7 @@ function EngineBadge({ on, label }: { on: boolean; label: string }) {
 /* ------------------------------------------------------------------ */
 
 function RoleSwitcher() {
-  const { state, currentMember, currentMemberId, setCurrentMemberId, t, lang } = useApp();
+const { state, currentMemberId, currentMember, setCurrentMemberId, lang, t } = useApp();
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
 
@@ -230,15 +231,15 @@ function RoleSwitcher() {
         <Avatar
           initials={currentMember.initials}
           accent={currentMember.accent}
-          name={currentMember.name}
+          name={localizedMemberName(currentMember.name, lang)}
           size={28}
         />
         <span className="hidden text-left leading-tight sm:block">
           <span className="block text-[13px] font-semibold text-frost">
-            {currentMember.name}
+            {localizedMemberName(currentMember.name, lang)}
           </span>
           <span className="block text-[10px] uppercase tracking-wider text-faint">
-            {currentMember.isGuardian ? (lang === "vi" ? "Có quyền đồng duyệt" : "Co-signer") : lang === "vi" ? "Thành viên" : "Member"}
+            {t(currentMember.isGuardian ? "member.cosigner" : "member.member")}
           </span>
         </span>
         <ChevronDown className={cn("size-4 text-mist transition-transform", open && "rotate-180")} />
@@ -265,15 +266,20 @@ function RoleSwitcher() {
                     active ? "bg-brand-500/10" : "hover:bg-ink-800/70",
                   )}
                 >
-                  <Avatar initials={m.initials} accent={m.accent} name={m.name} size={34} />
+                  <Avatar
+                    initials={m.initials}
+                    accent={m.accent}
+                    name={localizedMemberName(m.name, lang)}
+                    size={34}
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-frost">
-                      {m.name}
+                      {localizedMemberName(m.name, lang)}
                     </span>
                     <span className="block truncate text-[11px] text-mist">
-                      {m.isGuardian ? (lang === "vi" ? "Thành viên quản trị" : "Guardian") : lang === "vi" ? "Thành viên" : "Member"}
+                      {t(m.isGuardian ? "member.guardian" : "member.member")}
                       {" · "}
-                      {m.role === "child" ? (lang === "vi" ? "Con" : "Child") : m.role === "parent" ? (lang === "vi" ? "Phụ huynh" : "Parent") : lang === "vi" ? "Thành viên" : "Member"}
+                      {t(m.role === "child" ? "member.child" : m.role === "parent" ? "member.parent" : "member.member")}
                     </span>
                   </span>
                   {active && <Check className="size-4 shrink-0 text-brand-400" />}
