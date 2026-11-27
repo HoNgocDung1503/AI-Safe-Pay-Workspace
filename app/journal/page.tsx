@@ -35,7 +35,7 @@ import {
   maskAccount,
   payoutLevel,
   riskTone,
-  statusTone,
+  statusToneFor,
 } from "@/lib/format";
 import type { PayoutRequest, PayoutStatus, RiskLevel } from "@/lib/types";
 import type { DictKey } from "@/lib/i18n";
@@ -193,7 +193,7 @@ function JournalRow({
 
   const level = payoutLevel(payout);
   const rTone = riskTone[level];
-  const sTone = statusTone[payout.status];
+  const sTone = statusToneFor(payout.status);
   const analysis = payout.analysis;
   const supplements = payout.supplements ?? [];
 

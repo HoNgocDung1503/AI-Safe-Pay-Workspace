@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { AppState } from "@/lib/types";
+import type { AppState, PayoutStatus } from "@/lib/types";
 import { buildInitialState } from "./seed";
 import { applyLifecycle } from "./lifecycle";
 
@@ -102,10 +102,29 @@ async function loadState(): Promise<AppState> {
 /** Đọc state và áp máy trạng thái (hết hạn 24h / giải ngân sau 30 phút). */
 export async function getState(): Promise<AppState> {
   const state = await loadState();
-  if (applyLifecycle(state)) {
-    return saveState(state);
-  }
+  const normalized = normalizeLegacyState(state);
+  const changed = normalized || applyLifecycle(state);
+  if (changed) return saveState(state);
   return state;
+}
+
+/**
+ * Chuyển các trạng thái lệnh chi legacy (vd "SETTLED" từ seed cũ) sang giá trị
+ * hợp lệ của PayoutStatus hiện tại. Trả true nếu có thay đổi.
+ */
+function normalizeLegacyState(state: AppState): boolean {
+  let changed = false;
+  const LEGACY: Record<string, PayoutStatus> = {
+    SETTLED: "PAID",
+  };
+  for (const p of state.payouts) {
+    const mapped = LEGACY[p.status];
+    if (mapped && mapped !== p.status) {
+      p.status = mapped;
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 export async function saveState(state: AppState): Promise<AppState> {

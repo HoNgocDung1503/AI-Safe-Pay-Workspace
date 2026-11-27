@@ -112,10 +112,7 @@ export const riskTone: Record<
   },
 };
 
-export const statusTone: Record<
-  PayoutStatus,
-  { text: string; bg: string; border: string }
-> = {
+export const statusTone: Record<PayoutStatus, { text: string; bg: string; border: string }> = {
   DRAFT: { text: "text-mist", bg: "bg-ink-800/60", border: "border-line" },
   ANALYZING: { text: "text-info", bg: "bg-info/10", border: "border-info/30" },
   APPROVED_AUTO: { text: "text-safe", bg: "bg-safe/10", border: "border-safe/30" },
@@ -130,6 +127,14 @@ export const statusTone: Record<
   CANCELLED: { text: "text-mist", bg: "bg-ink-800/60", border: "border-line" },
   EXPIRED: { text: "text-mist", bg: "bg-ink-800/60", border: "border-line" },
 };
+
+/** Fallback tone dùng cho trạng thái lạ/legacy (vd SETTLED từ seed cũ). */
+const UNKNOWN_STATUS_TONE = { text: "text-mist", bg: "bg-ink-800/60", border: "border-line" };
+
+/** Lấy tone an toàn cho bất kỳ status nào (kể cả legacy không hợp lệ). */
+export function statusToneFor(status: string) {
+  return statusTone[status as PayoutStatus] ?? UNKNOWN_STATUS_TONE;
+}
 
 /** Trạng thái nào đang cần con người xử lý (đồng duyệt). */
 export function isFrozenStatus(status: PayoutStatus) {

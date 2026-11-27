@@ -45,7 +45,7 @@ import {
   formatVND,
   payoutLevel,
   relativeTime,
-  statusTone,
+  statusToneFor,
 } from "@/lib/format";
 import type { RiskLevel } from "@/lib/types";
 
@@ -456,7 +456,7 @@ export default function DashboardPage() {
       >
         <ul className="flex flex-col gap-2">
           {payouts.slice(0, 4).map((p) => {
-            const tone = statusTone[p.status];
+            const tone = statusToneFor(p.status);
             const lvl = payoutLevel(p);
             return (
               <li

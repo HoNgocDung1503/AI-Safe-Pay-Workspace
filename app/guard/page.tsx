@@ -58,7 +58,7 @@ import {
   isReleasedStatus,
   maskAccount,
   riskTone,
-  statusTone,
+  statusToneFor,
 } from "@/lib/format";
 import { SAMPLE_PAYOUTS, type SamplePayout } from "@/lib/data/seed";
 import type {
@@ -780,7 +780,7 @@ function GuardResult({
             <span className="flex items-center gap-1.5">
               <Badge tone="neutral">{live.evidenceKind}</Badge>
             </span>
-            <span className={cn("font-semibold uppercase tracking-wide", statusTone[live.status].text)}>
+            <span className={cn("font-semibold uppercase tracking-wide", statusToneFor(live.status).text)}>
               {t(`status.${live.status}` as DictKey)}
             </span>
           </div>

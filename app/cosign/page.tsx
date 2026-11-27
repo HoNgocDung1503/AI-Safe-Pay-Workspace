@@ -49,7 +49,7 @@ import {
   payoutLevel,
   relativeTime,
   riskTone,
-  statusTone,
+  statusToneFor,
 } from "@/lib/format";
 import type { AppState, PayoutRequest, RiskCheck } from "@/lib/types";
 import type { DictKey } from "@/lib/i18n";
@@ -262,9 +262,9 @@ export default function CoSignPage() {
                   <span
                     className={cn(
                       "grid size-9 shrink-0 place-items-center rounded-xl border",
-                      statusTone[p.status].border,
-                      statusTone[p.status].bg,
-                      statusTone[p.status].text,
+                      statusToneFor(p.status).border,
+                      statusToneFor(p.status).bg,
+                      statusToneFor(p.status).text,
                     )}
                   >
                     {rejected ? <ShieldX className="size-4" /> : <ShieldCheck className="size-4" />}
